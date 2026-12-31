@@ -89,3 +89,18 @@ def leaders(matches, local, names, fmt="t20", n=15):
             print(f"{fmt} {kind} half-life {half} career {k} settle {q}: one innings moves a rating by {np.median(step):.0f}, one in twenty by {np.percentile(step, 95):.0f} | "
                   + ", ".join(f"{i + 1} {names[p]} {rt.now(kind, p):.0f}" for i, p in enumerate(top[:n])))
     config.FORMATS[fmt].update(keep)
+
+
+def cardcheck(matches, names, people, share=0.4):
+    """Replace the latest first-class matches with their own scorecards and see how far ratings move."""
+    from . import cards, export
+    fc = [m for m in matches if m.fmt == "fc" and m.balls]
+    local, cut = export.locals_(matches, people), int(len(fc) * (1 - share))
+    full = Ratings(fc, "fc", local=local)
+    mixed = Ratings(fc[:cut] + [cards.to_match(cards.from_balls(m, names), lambda n, t: n) for m in fc[cut:]], "fc", scale=full.scale, local=local)
+    print(f"{len(fc) - cut} of {len(fc)} matches rated from the scorecard alone")
+    for kind in ("bat", "bowl", "field"):
+        ids = [p for p in full.lines[kind] if p in local and full.ranked(kind, p, full.day)]
+        a, b = np.array([full.now(kind, p) for p in ids]), np.array([mixed.now(kind, p) for p in ids])
+        gap, top = np.abs(a - b), lambda v: {ids[i] for i in np.argsort(-v)[:20]}
+        print(f"{kind:5} {len(ids)} players: rank correlation {rho(a, b):.3f}, typical difference {np.median(gap):.0f} points, one in twenty more than {np.percentile(gap, 95):.0f}, {len(top(a) & top(b))} of the top 20 the same")

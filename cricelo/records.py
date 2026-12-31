@@ -36,6 +36,15 @@ def tally(matches, show):
         bat, bowl = defaultdict(lambda: [0, 0, 0, 0, 0]), defaultdict(lambda: [0, 0, 0])
         for (inn, p) in m.order:             # at the crease counts as an innings, even without facing
             bat[(inn, p)]
+        for i, inn in enumerate(m.card or []):
+            for p, r, b, x4, x6, out in inn["bat"]:
+                bat[(i, p)] = [r, b, int(out), x4, x6]
+            for p, b, r, w in inn["bowl"]:
+                bowl[(i, p)] = [b, r, w]
+            for p, *got in inn["field"]:
+                if p in side:
+                    for f, n in zip(("ct", "st", "ro"), got):
+                        T[p][key]["field"][f] += n
         for b in m.balls:
             x = bat[(b.inn, b.batter)]
             x[0] += b.runs; x[1] += b.faced; x[3] += b.runs == 4; x[4] += b.runs == 6

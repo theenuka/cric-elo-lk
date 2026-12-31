@@ -41,6 +41,7 @@ class Match:
     bat_team: dict = field(default_factory=dict)
     balls: list = field(default_factory=list)
     scores: list = field(default_factory=list)
+    card: list | None = None      # set when only the scorecard is known
 
 
 def result_line(o):

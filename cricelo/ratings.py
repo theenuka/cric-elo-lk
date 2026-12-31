@@ -55,6 +55,12 @@ class Ratings:
                 if t != batting:
                     for p in ps:
                         out[(p, inn)] = dict(v=0.0, raw=0.0, balls=0, runs=0, ct=0, st=0, ro=0)
+        for i, inn in enumerate(m.card or []):
+            for p, ct, st, ro in inn["field"]:
+                x, price = out.get((p, i)), self.ctx.price[min(i, 3)]
+                if x is not None:
+                    x["ct"], x["st"], x["ro"] = ct, st, ro
+                    x["v"] = price * (FIELD_SHARE["caught"] * ct + FIELD_SHARE["stumped"] * st + FIELD_SHARE["run out"] * ro)
         for b in m.balls:
             for h in b.hands:
                 x = out.get((h, b.inn))
@@ -102,6 +108,18 @@ class Ratings:
             sw = {p: self.skill(bowl[p]) for p in team_of}
             B = defaultdict(lambda: dict(v=0.0, raw=0.0, swing=0.0, balls=0, runs=0, out=False, f4=0, f6=0))
             W = defaultdict(lambda: dict(v=0.0, raw=0.0, swing=0.0, balls=0, runs=0, wkts=0))
+            for i, inn in enumerate(m.card or []):
+                faced, sent = sum(x[2] for x in inn["bat"]) or 1, sum(x[1] for x in inn["bowl"]) or 1
+                attack = sum(sw.get(p, 0) * b for p, b, _, _ in inn["bowl"]) / sent
+                order = sum(sb.get(p, 0) * b for p, _, b, _, _, _ in inn["bat"]) / faced
+                for p, r, b, x4, x6, out in inn["bat"]:
+                    raw = ctx.card_bat(i, r, b, out) - c * b
+                    if b or out:
+                        B[(i, p)].update(raw=raw + ctx.rep_bat * b, v=raw + (attack + lvl + ctx.rep_bat) * b, balls=b, runs=r, out=out, f4=x4, f6=x6)
+                for p, b, r, w in inn["bowl"]:
+                    raw = ctx.card_bowl(i, r, b, w) + c * b
+                    if b:
+                        W[(i, p)].update(raw=raw + ctx.rep_bowl * b, v=raw + (order + lvl + ctx.rep_bowl) * b, balls=b, runs=r, wkts=w)
             effect, a = ctx.impact.get(m.id), self.cfg.get("impact", 0)
             for n, b in enumerate(m.balls):
                 # A run-out at the other end is not the striker's or the bowler's doing.

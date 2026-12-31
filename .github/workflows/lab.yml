@@ -33,6 +33,9 @@ jobs:
       - name: Backtest
         if: always()
         run: python -m cricelo backtest
+      - name: Scorecard check
+        if: always()
+        run: python -m cricelo cardcheck
       - name: Tune
         if: always()
         run: python -m cricelo tune

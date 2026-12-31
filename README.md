@@ -48,6 +48,10 @@ All the numbers are in `cricelo/config.py`.
 
 The first run with real matches also writes `data/scale.json`, which fixes the 0 to 1000 scale. Delete it only if you retune the formula.
 
+### Newer first-class matches
+
+Cricsheet releases club matches some time after they are played. With a free [cricketdata.org](https://cricketdata.org) key in the `CRICKETDATA_KEY` secret (**Settings > Secrets and variables > Actions**), the update also looks there once a day for finished first-class matches and rates them from the scorecard. Each card is checked first (runs, wickets and balls have to add up) and kept in `data/cards`. It gives way to the ball-by-ball match when that arrives. T20 and List A wait for Cricsheet, because there the over matters and a scorecard does not show it.
+
 ### Adding a result by hand
 
 Add a line to `results.json` when a match has finished but is not in Cricsheet yet, then push to `main`:

@@ -90,14 +90,28 @@ class Context:
         r, w = self.exp_bowl[self.phase(b)]
         return r - b.charged + self.cost(b) * (b.bowler_wkt - w)
 
+    # --- the same, added up over a scorecard line (first-class only) -------
+    def card_bat(self, inn, runs, balls, out):
+        ph = min(inn, 3)
+        r, w = self.exp_bat[ph]
+        return runs - balls * r - self.price[ph] * (out - balls * w)
+
+    def card_bowl(self, inn, runs, balls, wkts):
+        ph = min(inn, 3)
+        r, w = self.exp_bowl[ph]
+        return balls * r - runs + self.price[ph] * (wkts - balls * w)
+
     # --- pitch and match conditions ---------------------------------------
     def _grounds(self):
         g, mt = defaultdict(lambda: [0.0, 0]), {}
         for m in self.matches:
             r = [self.value_bat(b) for b in m.balls if b.faced]
             mt[m.id] = (sum(r), len(r))
-            g[m.venue][0] += sum(r)
-            g[m.venue][1] += len(r)
+            if m.card:
+                n = sum(x[2] for i in m.card for x in i["bat"])
+                mt[m.id] = (sum(self.card_bat(k, r, b, out) for k, i in enumerate(m.card) for _, r, b, _, _, out in i["bat"]), n)
+            g[m.venue][0] += mt[m.id][0]
+            g[m.venue][1] += mt[m.id][1]
         k = 1200
         self.ground = {v: s / (n + k) for v, (s, n) in g.items()}
         km = 1500 if self.fmt == "fc" else 400

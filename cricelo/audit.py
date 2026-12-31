@@ -41,7 +41,7 @@ def result(info, inns, fmt):
     return None
 
 
-def run(raw_dir, site_dir):
+def run(raw_dir, site_dir, cards=()):
     say, notes, games = [], defaultdict(list), defaultdict(list)
     bat, bowl, field = (defaultdict(Counter) for _ in range(3))
     names, checked, seen, sides, venues = defaultdict(set), Counter(), {}, defaultdict(Counter), Counter()
@@ -115,6 +115,16 @@ def run(raw_dir, site_dir):
     pairs = Counter((d, frozenset(i["teams"]), e) for (e, _), v in games.items() for d, i, _ in v)
     notes["same teams twice on one day"] += [str(k) for k, n in pairs.items() if n > 1]
     notes["one name, two ids"] += [f"{n}: {sorted(map(str, ids))}" for n, ids in names.items() if len(ids) > 1]
+
+    for m in cards:
+        for inn in m.card:
+            for p, r, b, _, _, out in inn["bat"]:
+                if b or out:
+                    bat[(m.fmt, p)].update(runs=r, balls=b, outs=int(out))
+            for p, b, r, w in inn["bowl"]:
+                bowl[(m.fmt, p)].update(runs=r, balls=b, wkts=w)
+            for p, ct, st, ro in inn["field"]:
+                field[(m.fmt, p)].update(ct=ct, st=st, ro=ro)
 
     # The site against the recount.
     P, off, cells = json.loads((Path(site_dir) / "players.json").read_text()), [], 0

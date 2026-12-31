@@ -1,4 +1,4 @@
-"""python -m cricelo fetch | import | sample | build | audit | backtest | tune | freeze"""
+"""python -m cricelo fetch | import | sample | build | cards | audit | backtest | cardcheck | tune | freeze"""
 import argparse
 import json
 import os
@@ -11,11 +11,11 @@ import zipfile
 from io import BytesIO
 from pathlib import Path
 
-from . import audit, backtest, checks, config, export, parse, records, results, sample
+from . import audit, backtest, cards, checks, cricketdata, config, export, parse, records, results, sample
 from .ratings import Ratings
 
 ROOT = Path(__file__).resolve().parent.parent
-RAW, SITE = ROOT / "data/raw", ROOT / "data/site"
+RAW, SITE, CARDS = ROOT / "data/raw", ROOT / "data/site", ROOT / "data/cards"
 SOURCE = os.environ.get("CRICSHEET_URL", "https://cricsheet.org/downloads")
 
 
@@ -99,12 +99,14 @@ def load():
     matches, names = parse.load(RAW)
     if not matches:
         sys.exit(f"No matches in {RAW}. Run `fetch`, or put the Cricsheet JSON files there.")
+    if not (RAW / "SAMPLE").exists():
+        matches = sorted(matches + cards.load(CARDS, matches, names, people()), key=lambda m: (m.date, m.id))
     return matches, names
 
 
 def main():
     ap = argparse.ArgumentParser(prog="cricelo")
-    ap.add_argument("cmd", choices=["build", "sample", "fetch", "import", "audit", "backtest", "tune", "freeze"])
+    ap.add_argument("cmd", choices=["build", "sample", "fetch", "import", "cards", "audit", "backtest", "cardcheck", "tune", "freeze"])
     ap.add_argument("files", nargs="*", help="zips to import")
     ap.add_argument("--force", action="store_true", help="publish even if the checks complain")
     ap.add_argument("--keep", action="store_true", help="fetch: use the copy we have, if there is one")
@@ -162,8 +164,13 @@ def main():
         out = {k: r.scale for k, r in rate(matches, frozen=False).items()}
         (ROOT / "data/scale.json").write_text(json.dumps(out, indent=1))
         print("Scale frozen, so 700 means the same thing next year:", out)
+    elif a.cmd == "cards":
+        matches, names = parse.load(RAW)
+        tell("new", cricketdata.update(CARDS, matches, json.loads((ROOT / "clubs.json").read_text())))
+    elif a.cmd == "cardcheck":
+        backtest.cardcheck(*load(), people())
     elif a.cmd == "audit":
-        report, off, _ = audit.run(RAW, SITE)
+        report, off, _ = audit.run(RAW, SITE, [m for m in load()[0] if m.card])
         print(report)
         if off:
             sys.exit(1)

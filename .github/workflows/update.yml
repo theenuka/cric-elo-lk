@@ -49,9 +49,15 @@ jobs:
         id: fetch
         run: python -m cricelo fetch ${{ github.event_name == 'push' && '--keep' || '' }}      # a code change needs no new download
 
+      - name: Newer scorecards
+        id: cards
+        run: python -m cricelo cards
+        env:
+          CRICKETDATA_KEY: ${{ secrets.CRICKETDATA_KEY }}
+
       - name: Rate
         id: rate
-        if: steps.fetch.outputs.new == 'true' || github.event_name != 'schedule'
+        if: steps.fetch.outputs.new == 'true' || steps.cards.outputs.new == 'true' || github.event_name != 'schedule'
         shell: bash      # pipefail, so a held update fails here
         run: python -m cricelo build ${{ inputs.force && '--force' || '' }} | tee build.log
 
@@ -100,5 +106,5 @@ jobs:
           date +%Y-%m > data/last-checked.txt
           git config user.name "${{ github.repository_owner }}"
           git config user.email "${{ github.repository_owner_id }}+${{ github.repository_owner }}@users.noreply.github.com"
-          git add data/last-checked.txt data/scale.json data/site 2>/dev/null || git add data/last-checked.txt
+          mkdir -p data/cards && git add data/cards; git add data/last-checked.txt data/scale.json data/site 2>/dev/null || git add data/last-checked.txt
           git diff --cached --quiet || { git commit -qm "Ratings $(date +%F)"; git push -q; }
