@@ -55,12 +55,13 @@ export function best(p) {
 
 /* ---------- shared pieces ---------- */
 
+const initials = n => { const w = n.replace(/\b(de|al|ur|ul)\b/gi, '').split(/\s+/).filter(Boolean); return (w[0][0] + (w.length > 1 ? w.at(-1)[0] : '')).toUpperCase(); };
 export const photo = (p, cls = '') => p.photo
   ? `<span class="ph ${cls}"><img src="${e(assets + p.photo.file.replace(/^\//, ''))}" alt="" loading="lazy"></span>`
-  : `<span class="ph ${cls}" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M24 9.5c5 0 8.6 3.800 8.6 9.200 0 5.700-3.700 10.800-8.6 10.800s-8.6-5.100-8.6-10.800c0-5.400 3.600-9.200 8.6-9.200ZM6 48c.6-9.300 6.400-14.600 13-15.700 1.400 1.300 3.100 2 5 2s3.600-.7 5-2c6.600 1.100 12.400 6.400 13 15.700Z"/></svg></span>`;
+  : `<span class="ph ${cls}" aria-hidden="true" style="background:${e(p.c.main)}">${e(initials(p.name))}</span>`;
 
 const dot = c => `<i class="dot" style="background:${e(c.main)}"></i>`;
-const form5 = (c, h) => `<small>${dot(c)}<span class="fn">${e(c.name)}</span><span class="sn">${e(c.short || c.name)}<i>${h}</i></span></small>`;
+const form5 = (c, h) => `<small>${dot(c)}<span class="fn">${e(c.nick || c.name)}</span><span class="sn">${e(c.short || c.name)}<i>${h}</i></span></small>`;
 const clubTag = c => `<small>${dot(c)}<span class="fn">${e(c.name)}</span><span class="sn">${e(c.short || c.name)}</span></small>`;
 export const player_ = (p, sub) => `<a class="pl" href="${href('player', p.slug)}">${photo(p)}<span><b>${nm(p)}</b>${sub ?? clubTag(p.c)}</span></a>`;
 const name = p => `<a href="${href('player', p.slug)}">${nm(p)}</a>`;
@@ -95,7 +96,7 @@ const nick = (d, t) => d.meta.nick?.[t] || d.meta.teams[t];
 const abbr = (d, t) => { const n = d.meta.teams[t]; return d.club[n]?.short || n; };
 const verdict = (d, m) => e(m.res.replace(d.meta.teams[m.won ?? m.t[0]], nick(d, m.won ?? m.t[0])));
 const result = (d, m, group) => { const tag = m.id ? 'a' : 'div';
-  return `<${tag} class="res"${m.id ? ` href="${href('match', m.id)}"` : ''}><small>${group ? e(m.v || '') : `${when(m)}, ${FMT[m.f]}${m.id ? '' : '<i class="wait">Not rated yet</i>'}`}</small>${m.t.map(t => `<span class="${m.won === t ? 'w' : ''}"><em>${dot(d.club[d.meta.teams[t]] || { main: '#5b6470' })}${e(nick(d, t))}</em><b>${score(d, m, t)}</b></span>`).join('')}<small>${verdict(d, m)}</small></${tag}>`; };
+  return `<${tag} class="res"${m.id ? ` href="${href('match', m.id)}"` : ''}><small>${group ? e(m.v || FMT[m.f]) : `${when(m)}, ${FMT[m.f]}`}</small>${m.t.map(t => `<span class="${m.won === t ? 'w' : ''}"><em>${dot(d.club[d.meta.teams[t]] || { main: '#5b6470' })}${e(nick(d, t))}</em><b>${score(d, m, t)}</b></span>`).join('')}<small>${verdict(d, m)}</small></${tag}>`; };
 // The strip of recent scores at the top of the home page.
 const strip = d => `<section class="strip" aria-label="Latest scores" tabindex="0">${d.feed.slice(0, 14).map(m => { const tag = m.id ? 'a' : 'div', by = m.res.replace(/^.* (won by .*)$/, '$1');
   return `<${tag} class="card"${m.id ? ` href="${href('match', m.id)}"` : ''}><small>${FMT[m.f]}, ${when(m)}</small>${m.t.map(t => `<span class="${m.won === t ? 'w' : ''}"><em>${dot(d.club[d.meta.teams[t]] || { main: '#5b6470' })}${e(abbr(d, t))}</em><b>${score(d, m, t)}</b></span>`).join('')}<small>${m.won == null ? e(m.res) : `${e(abbr(d, m.won))} ${e(by)}`}</small></${tag}>`; }).join('')}<a class="card all" href="${href('results')}">All results</a></section>`;
@@ -109,18 +110,23 @@ function movers(d) {
   return grid(cols, top, 'mov') + `<h3>Fallers</h3>` + grid(cols, low, 'mov');
 }
 
-export const home = (d, fmt = 't20') => `<div class="wrap">${strip(d)}<div class="title"><h1>Sri Lanka domestic player ratings</h1><p>${num(Object.values(d.meta.matches).reduce((a, b) => a + b, 0))} matches and ${num(d.meta.balls)} deliveries since 2020. ${updated(d)}.</p></div>
+export const home = (d, fmt = 't20') => `${strip(d)}<div class="wrap"><div class="title"><h1>Sri Lanka domestic player ratings</h1><p>${num(Object.values(d.meta.matches).reduce((a, b) => a + b, 0))} matches and ${num(d.meta.balls)} deliveries since 2020. ${updated(d)}.</p></div>
 <div class="bar">${tabs('home', FMT, fmt, 'Format')}<p class="cover" id="cover">${cover(d, fmt)}</p></div><div class="four" id="tops">${tops(d, fmt)}</div>
 <div class="main-side">${panel('Biggest movers', `<h3>Risers</h3>${movers(d)}`, `<span>${short(d.meta.since)} to ${short(d.meta.last)}</span>`)}
 ${panel('Squad ratings', `<ol class="ten sq">${squads(d).slice(0, 14).map(({ c, v }, i) => `<li><span class="rk">${i + 1}</span><a href="${href('club', c.slug)}">${dot(c)}${e(c.nick || c.name)}</a>${form(c)}<strong>${v}</strong></li>`).join('')}</ol>`, `<a class="more" href="${href('clubs')}">All clubs</a>`)}</div></div>`;
 
 /* ---------- rankings ---------- */
 
+// The last five as score plates: a fifty or three wickets stands out, a duck is marked.
+const plates = (h, kind) => `<span class="plates">${h.slice(-5).reverse().map(x => { const t = kind === 'field' ? String((x[3].match(/\d+/g) || []).reduce((s, n) => s + +n, 0)) : x[3].replace(/ \(.*/, ''), n = parseInt(t);
+  return `<i class="${kind === 'bat' ? n >= 50 ? 'hi' : t === '0' ? 'lo' : '' : kind === 'bowl' ? n >= 3 ? 'hi' : n ? '' : 'lo' : n >= 2 ? 'hi' : n ? '' : 'lo'}" title="${e(x[3])}, ${day(x[0])}">${e(t)}</i>`; }).join('')}</span>`;
+const spark = (h, w = 96, H = 28) => { const v = h.slice(-20).map(x => x[1]); if (v.length < 2) return ''; const lo = Math.min(...v), hi = Math.max(...v, lo + 40), X = i => 2 + i / (v.length - 1) * (w - 6), Y = n => H - 4 - (n - lo) / (hi - lo) * (H - 8);
+  return `<svg class="spark" viewBox="0 0 ${w} ${H}" width="${w}" height="${H}" aria-hidden="true"><path d="M${v.map((n, i) => `${X(i).toFixed(1)} ${Y(n).toFixed(1)}`).join('L')}"/><circle cx="${X(v.length - 1).toFixed(1)}" cy="${Y(v.at(-1)).toFixed(1)}" r="2.6"/></svg>`; };
 const five = (h, kind) => h.slice(-5).reverse().map(x => kind === 'field' ? (x[3].match(/\d+/g) || []).reduce((s, n) => s + +n, 0) : x[3].replace(/ \(.*/, '')).join(', ');
 const Y = x => x.y1 || {};
 export const COLS = {
-  bat: [['Inns', x => Y(x).inn || 0, 'h2 yr', 'Innings, last 12 months'], ['Runs', x => Y(x).runs || 0, 'h2 yr', 'Runs, last 12 months', x => num(Y(x).runs || 0)], ['SR', x => Y(x).balls ? Y(x).runs / Y(x).balls : 0, 'h2 yr', 'Strike rate, last 12 months', x => fix(Y(x).runs, Y(x).balls, 100, 1)]],
-  bowl: [['Inns', x => Y(x).inn || 0, 'h2 yr', 'Innings, last 12 months'], ['Wkts', x => Y(x).wkts || 0, 'h2 yr', 'Wickets, last 12 months'], ['Econ', x => Y(x).balls ? -Y(x).runs / Y(x).balls : -99, 'h2 yr', 'Economy rate, last 12 months', x => fix(Y(x).runs, Y(x).balls, 6)]],
+  bat: [['Inns', x => Y(x).inn || 0, 'h2 yr', 'Innings, last 12 months'], ['Runs', x => Y(x).runs || 0, 'h2 yr', 'Runs, last 12 months', x => num(Y(x).runs || 0)], ['Avg', x => Y(x).inn ? Y(x).runs / Math.max(Y(x).outs, 1) : 0, 'h2 yr', 'Batting average, last 12 months', x => fix(Y(x).runs, Y(x).outs)], ['SR', x => Y(x).balls ? Y(x).runs / Y(x).balls : 0, 'h2 yr', 'Strike rate, last 12 months', x => fix(Y(x).runs, Y(x).balls, 100, 1)]],
+  bowl: [['Inns', x => Y(x).inn || 0, 'h2 yr', 'Innings, last 12 months'], ['Wkts', x => Y(x).wkts || 0, 'h2 yr', 'Wickets, last 12 months'], ['Avg', x => Y(x).wkts ? -Y(x).runs / Y(x).wkts : -999, 'h2 yr', 'Bowling average, last 12 months', x => fix(Y(x).runs, Y(x).wkts)], ['Econ', x => Y(x).balls ? -Y(x).runs / Y(x).balls : -99, 'h2 yr', 'Economy rate, last 12 months', x => fix(Y(x).runs, Y(x).balls, 6)]],
   all: [['Batting', (x, f) => f.bat.p], ['Bowling', (x, f) => f.bowl.p]],
   field: [['Ct', x => Y(x).ct || 0, 'h2 yr', 'Catches, last 12 months'], ['St', x => Y(x).st || 0, 'h2 yr', 'Stumpings, last 12 months'], ['RO', x => Y(x).ro || 0, 'h2 yr', 'Run-outs, last 12 months']],
 };
@@ -132,12 +138,14 @@ export function table(d, s) {
   if (sort) rows = [...rows].sort((a, b) => val(b, sort) - val(a, sort));
   if (s.sort === 'Best') rows = [...rows].sort((a, b) => b.f[s.fmt][s.kind].peak[0] - a.f[s.fmt][s.kind].peak[0]);
   const all = s.kind === 'all', shown = rows.slice(0, s.n || 50), th = (k, t, c = '', title = '') => `<th scope="col" class="${c}"${title ? ` title="${title}"` : ''}${(s.sort || 'Rating') === k ? ' aria-sort="descending"' : ''}><button type="button" data-sort="${k}">${t}</button></th>`;
-  return `<p class="cover in">${cover(d, s.fmt)}</p><div class="scroll"><table class="rank${all ? '' : ' icc'}"><thead>${all ? '' : `<tr class="over"><th colspan="4" class="o1"></th><th colspan="${cols.length}" class="h2 yr">Last 12 months</th><th colspan="2"></th></tr>`}<tr><th scope="col">Pos</th>${all ? '' : '<th scope="col"><span class="vh">Movement</span></th>'}<th scope="col" class="l">Player</th>${all ? '' : `<th scope="col" class="l fv">Last five</th>`}${cols.map(c => th(c[0], c[0], c[2], c[3])).join('')}${th('Rating', 'Rating')}${all ? '' : th('Best', 'Career best', 'h1')}</tr></thead><tbody>${shown.map(p => { const x = p.f[s.fmt][s.kind];
-    return `<tr><td class="rk">${x.rk}</td>${all ? '' : `<td class="mvc">${shift(x)}</td>`}<td class="l">${player_(p, all ? undefined : form5(p.c, five(x.h, s.kind)))}</td>${all ? '' : `<td class="l five fv">${five(x.h, s.kind)}</td>`}${cols.map(c => `<td class="${c[2] || ''}">${c[4] ? c[4](x) : val(p, c)}</td>`).join('')}<td class="rt">${x.p}</td>${all ? '' : `<td class="h1 pk"><b>${x.peak[0]}</b> <small>v ${e(abbr(d, x.peak[2]))}, ${mon(x.peak[1])} ${x.peak[1].slice(0, 4)}</small></td>`}</tr>`; }).join('')}</tbody></table></div>${rows.length > shown.length ? `<p class="foot"><button type="button" class="btn" id="more">Show ${Math.min(50, rows.length - shown.length)} more</button></p>` : ''}`;
+  const lead = !s.sort && !all ? shown[0] : null, L = lead?.f[s.fmt][s.kind];
+  return `${lead ? `<a class="one" href="${href('player', lead.slug)}" style="--c:${e(lead.c.main)}">${photo(lead, 'xl')}<span class="who"><small>No. 1${s.club ? ` at ${e(lead.c.nick || lead.c.name)}` : ''}</small><b>${e(lead.name)}</b><span class="cb">${e(lead.c.name)}</span>${plates(L.h, s.kind)}</span>${spark(L.h, 260, 84)}<span class="big"><strong>${L.p}</strong><small>Career best ${L.peak[0]}, ${mon(L.peak[1])} ${L.peak[1].slice(0, 4)}</small></span></a>` : ''}<div class="scroll"><table class="rank${all ? '' : ' icc'}"><thead>${all ? '' : `<tr class="over"><th colspan="4"></th><th colspan="${cols.length}" class="h2 yr">Last 12 months</th><th colspan="3"></th></tr>`}<tr><th scope="col">Pos</th>${all ? '' : '<th scope="col"><span class="vh">Movement</span></th>'}<th scope="col" class="l">Player</th>${all ? '' : '<th scope="col" class="l fv">Last five</th>'}${cols.map(c => th(c[0], c[0], c[2], c[3])).join('')}${all ? '' : '<th scope="col" class="h1 l tr">Trend</th>'}${th('Rating', 'Rating')}${all ? '' : th('Best', 'Career best', 'h1')}</tr></thead><tbody>${shown.map(p => { const x = p.f[s.fmt][s.kind];
+    if (p === lead) return '';
+    return `<tr><td class="rk">${s.club ? shown.indexOf(p) + 1 : x.rk}</td>${all ? '' : `<td class="mvc">${s.club ? `<small>No. ${x.rk}</small>` : shift(x)}</td>`}<td class="l">${player_(p, all ? undefined : form5(p.c, five(x.h, s.kind)))}</td>${all ? '' : `<td class="l fv">${plates(x.h, s.kind)}</td>`}${cols.map(c => `<td class="${c[2] || ''}">${c[4] ? c[4](x) : val(p, c)}</td>`).join('')}${all ? '' : `<td class="h1 tr">${spark(x.h)}</td>`}<td class="rt">${x.p}</td>${all ? '' : `<td class="h1 pk"><b>${x.peak[0]}</b> <small>v ${e(abbr(d, x.peak[2]))}, ${mon(x.peak[1])} ${x.peak[1].slice(0, 4)}</small></td>`}</tr>`; }).join('')}</tbody></table></div>${rows.length > shown.length ? `<p class="foot"><button type="button" class="btn" id="more">Show ${Math.min(50, rows.length - shown.length)} more</button></p>` : ''}`;
 }
 
-export const rankings = (d, s = { fmt: 't20', kind: 'bat', club: '', n: 50 }) => `<div class="wrap"><div class="title"><h1>Player rankings</h1><p>${updated(d)}. Minimum ${d.meta.need.play} innings (${d.meta.need.field} in the field) and an appearance in the last 12 months, or 15 for first-class.</p></div>
-<div class="bar">${tabs('fmt', FMT, s.fmt, 'Format')}${tabs('kind', KIND, s.kind, 'Discipline')}${pick('club-pick', 'Club', [['', 'All clubs'], ...active(d).map(c => [c.name, c.name])], s.club)}</div><section class="panel" id="ranks">${table(d, s)}</section></div>`;
+export const rankings = (d, s = { fmt: 't20', kind: 'bat', club: '', n: 50 }) => `<div class="wrap"><div class="title"><h1>Player rankings</h1><p id="cover">${cover(d, s.fmt)}</p></div>
+<div class="bar">${tabs('fmt', FMT, s.fmt, 'Format')}${tabs('kind', KIND, s.kind, 'Discipline')}${pick('club-pick', 'Club', [['', 'All clubs'], ...active(d).map(c => [c.name, c.name])], s.club)}</div><section class="panel" id="ranks">${table(d, s)}</section><p class="note">Ranked after ${d.meta.need.play} innings (${d.meta.need.field} in the field) and an appearance in the last 12 months, or 15 for first-class. ${updated(d)}.</p></div>`;
 
 /* ---------- player ---------- */
 
@@ -159,24 +167,35 @@ export function chart(lines, teams, w = 760) {
 }
 
 const PHASE = { t20: ['Powerplay (1–6)', 'Middle (7–15)', 'Death (16–20)'], od: ['Overs 1–10', 'Overs 11–40', 'Overs 41–50'], fc: ['1st innings', '2nd innings', '3rd innings', '4th innings'] };
-const batCols = first => [first, ['Inns', r => r[1].inn], ['Runs', r => num(r[1].runs)], ['HS', r => r[1].hs], ['Avg', r => fix(r[1].runs, r[1].outs)], ['SR', r => fix(r[1].runs, r[1].balls, 100, 1)], ['50', r => r[1].f50], ['100', r => r[1].f100], ['4s', r => r[1].f4], ['6s', r => r[1].f6]];
+const batCols = first => [first, ['Inns', r => r[1].inn], ['NO', r => r[1].inn - r[1].outs, '', 'Not outs'], ['Runs', r => num(r[1].runs)], ['HS', r => r[1].hs], ['Avg', r => fix(r[1].runs, r[1].outs)], ['SR', r => fix(r[1].runs, r[1].balls, 100, 1)], ['50', r => r[1].f50], ['100', r => r[1].f100], ['4s', r => r[1].f4], ['6s', r => r[1].f6]];
 const bowlCols = first => [first, ['Inns', r => r[1].inn], ['Overs', r => ov(r[1].balls)], ['Runs', r => num(r[1].runs)], ['Wkts', r => r[1].wkts], ['Best', r => r[1].best], ['Avg', r => fix(r[1].runs, r[1].wkts)], ['Econ', r => fix(r[1].runs, r[1].balls, 6)], ['SR', r => fix(r[1].balls, r[1].wkts, 1, 1)], ['3w', r => r[1].w3]];
 
 const fieldCols = first => [first, ['Inns', r => r[1].inn], ['Catches', r => r[1].ct], ['Stumpings', r => r[1].st], ['Run-outs', r => r[1].ro], ['Total', r => r[1].ct + r[1].st + r[1].ro], ['Per innings', r => fix(r[1].ct + r[1].st + r[1].ro, r[1].inn)]];
 
 // The numbers people look for first: whole career, with the last 12 months underneath.
 function facts(x, kind) {
-  const s = x.st, y = x.y1, rows = kind === 'bat' ? [['Innings', t => t.inn], ['Runs', t => num(t.runs)], ['Average', t => fix(t.runs, t.outs)], ['Strike rate', t => fix(t.runs, t.balls, 100, 1)], ['Highest', t => t.hs], ['100s / 50s', t => `${t.f100} / ${t.f50}`]]
+  const s = x.st, y = x.y1, rows = kind === 'bat' ? [['Innings', t => t.inn], ['Runs', t => num(t.runs)], ['Average', t => fix(t.runs, t.outs), `${s.inn - s.outs} not outs`], ['Strike rate', t => fix(t.runs, t.balls, 100, 1)], ['Highest', t => t.hs], ['100s / 50s', t => `${t.f100} / ${t.f50}`]]
     : kind === 'bowl' ? [['Innings', t => t.inn], ['Wickets', t => t.wkts], ['Average', t => fix(t.runs, t.wkts)], ['Economy', t => fix(t.runs, t.balls, 6)], ['Strike rate', t => fix(t.balls, t.wkts, 1, 1)], ['Best', t => t.best]]
       : [['Innings', t => t.inn], ['Catches', t => t.ct], ['Stumpings', t => t.st], ['Run-outs', t => t.ro], ['Per innings', t => fix(t.ct + t.st + t.ro, t.inn)]];
-  return `<dl class="facts">${rows.map(([k, f]) => `<div><dt>${k}</dt><dd>${f(s)}</dd><small>${y ? `<span class="fn">Last </span>12 mo: ${f(y)}` : 'None in 12 mo'}</small></div>`).join('')}</dl>`;
+  return `<dl class="facts">${rows.map(([k, f, note]) => `<div><dt>${k}</dt><dd>${f(s)}${note ? ` <i>${note}</i>` : ''}</dd><small>${y ? `<span class="fn">Last </span>12 mo: ${f(y)}` : 'None in 12 mo'}</small></div>`).join('')}</dl>`;
+}
+
+const COMPS = [['Domestic', [['lpl', 'Lanka Premier League'], ['club', 'Club T20'], ['od', 'List A'], ['fc', 'First-class']]], ['International', [['test', 'Tests'], ['odi', 'ODIs'], ['t20i', 'T20Is']]]];
+export function record(p, kind) {
+  const has = COMPS.map(([g, cs]) => [g, cs.filter(([k]) => p.rec?.[k])]).filter(x => x[1].length);
+  if (!has.length) return '';
+  const cols = kind === 'bowl' ? [['Mat', r => r[0]], ['Inns', r => r[2][0]], ['Overs', r => ov(r[2][1])], ['Runs', r => num(r[2][2])], ['Wkts', r => `<b>${r[2][3]}</b>`], ['Best', r => r[2][4] || '–'], ['Avg', r => fix(r[2][2], r[2][3])], ['Econ', r => fix(r[2][2], r[2][1], 6)], ['SR', r => fix(r[2][1], r[2][3], 1, 1)], ['5w', r => r[2][5]]]
+    : kind === 'field' ? [['Mat', r => r[0]], ['Catches', r => r[3][0]], ['Stumpings', r => r[3][1]], ['Run-outs', r => r[3][2]]]
+      : [['Mat', r => r[0]], ['Inns', r => r[1][0]], ['NO', r => r[1][1]], ['Runs', r => `<b>${num(r[1][2])}</b>`], ['HS', r => r[1][3] || '–'], ['Avg', r => fix(r[1][2], r[1][0] - r[1][1])], ['SR', r => fix(r[1][2], r[1][4], 100, 1)], ['100', r => r[1][5]], ['50', r => r[1][6]], ['4s', r => r[1][7]], ['6s', r => r[1][8]]];
+  return panel('Career record', `<div class="scroll"><table class="rec"><thead><tr><th scope="col" class="l">Competition</th>${cols.map(c => `<th scope="col">${c[0]}</th>`).join('')}</tr></thead>${has.map(([g, cs]) => `<tbody><tr class="grp"><th scope="colgroup" colspan="${cols.length + 1}" class="l">${g}</th></tr>${cs.map(([k, n]) => `<tr><td class="l">${n}</td>${cols.map(c => `<td>${c[1](p.rec[k])}</td>`).join('')}</tr>`).join('')}</tbody>`).join('')}</table></div><p class="foot cover">Counted from ball-by-ball records: Lanka Premier League from 2020, club cricket from 2024, internationals as far as Cricsheet covers them. Older club seasons were never recorded ball by ball.</p>`);
 }
 
 export function playerBody(d, p, fmt, kind, w) {
-  const x = p.f[fmt][kind], bat = kind === 'bat', field = kind === 'field', cols = (bat ? batCols : field ? fieldCols : bowlCols)(['Year', r => r[0] === 'Career' ? '<b>Career</b>' : r[0], 'l']);
+  const x = p.f[fmt][kind], bat = kind === 'bat', field = kind === 'field', cols = (bat ? batCols : field ? fieldCols : bowlCols)(['Year', r => r[0] === 'Career' ? '<b>Total</b>' : r[0], 'l']);
   const met = d.duels.filter(r => r[0] === fmt && r[bat ? 1 : 2] === p.id).map(r => ({ o: d.by[r[bat ? 2 : 1]], b: r[3], r: r[4], w: r[5] })).filter(r => r.o).sort((a, b) => b.b - a.b).slice(0, 8);
   const form = x.h.map((r, i) => [r, i ? r[1] - x.h[i - 1][1] : null]).slice(-10).reverse();
   return `${facts(x, kind)}${panel('Rating history', `<div id="chart">${chart([{ h: x.h, color: '#0b4aa2', name: p.name }], d.meta.teams, w)}</div>`, `<span>Last ${x.h.length} innings</span>`)}
+${record(p, kind)}
 ${panel(`${KIND[kind]} by year`, grid(cols, [...x.yr, ['Career', x.st]], 'last'))}
 <div class="${field ? '' : 'halves'}">${panel('Recent innings', grid([['Date', r => dy(r[0][0]), 'l'], ['Opposition', r => `<span class="fn">${e(nick(d, r[0][2]))}</span><span class="sn">${e(abbr(d, r[0][2]))}</span>`, 'l'], [bat ? 'Score' : field ? 'Dismissals' : 'Figures', r => e(r[0][3]), 'nw'], ['Rating', r => r[0][1]], ['+/−', r => r[1] == null ? '–' : signed(r[1])]], form))}
 ${field ? '' : `<div>${panel(fmt === 'fc' ? 'By innings' : 'By phase', grid(bat ? [['', r => r[0], 'l'], ['Runs', r => r[1][0]], ['Balls', r => r[1][1]], ['Outs', r => r[1][2]], ['Avg', r => fix(r[1][0], r[1][2])], ['SR', r => fix(r[1][0], r[1][1], 100, 1)]] : [['', r => r[0], 'l'], ['Overs', r => ov(r[1][1])], ['Runs', r => r[1][0]], ['Wkts', r => r[1][2]], ['Econ', r => fix(r[1][0], r[1][1], 6)], ['SR', r => fix(r[1][1], r[1][2], 1, 1)]], x.ph.map((v, i) => [PHASE[fmt][i], v])))}
@@ -218,9 +237,9 @@ export function resultList(d, s = { fmt: '', n: 36 }) {
   const all = d.feed.filter(m => !s.fmt || m.f === s.fmt), by = new Map();
   for (const m of all.slice(0, s.n)) { const k = `${when(m)} ${(m.to || m.d).slice(0, 4)}|${m.f}|${m.id ? '' : 1}`; by.set(k, [...(by.get(k) || []), m]); }
   return `${[...by].map(([k, ms]) => { const [w, f, late] = k.split('|');
-    return `<section class="round"><h2>${w}<small>${FMT[f]}</small>${late ? '<i class="wait">Not rated yet</i>' : ''}</h2><div class="games">${ms.map(m => result(d, m, true)).join('')}</div></section>`; }).join('')}${all.length > s.n ? '<p><button type="button" class="btn" id="older">Show older results</button></p>' : ''}`;
+    return `<section class="round"><h2>${w}<small>${FMT[f]}</small>${late ? '<small class="late">Scores only, ratings to follow</small>' : ''}</h2><div class="games">${ms.map(m => result(d, m, true)).join('')}</div></section>`; }).join('')}${all.length > s.n ? '<p><button type="button" class="btn" id="older">Show older results</button></p>' : ''}`;
 }
-export const results = (d, s = { fmt: '', n: 36 }) => `<div class="wrap"><div class="title"><h1>Results</h1><p>Open a match for its scorecard and rating changes.${(d.waiting || []).length ? ' Matches marked “Not rated yet” are waiting for ball-by-ball data.' : ''}</p></div><div class="bar">${tabs('res', { '': 'All', ...FMT }, s.fmt, 'Format')}</div><div id="results">${resultList(d, s)}</div></div>`;
+export const results = (d, s = { fmt: '', n: 36 }) => `<div class="wrap"><div class="title"><h1>Results</h1><p>Open a match for its scorecard and rating changes.${(d.waiting || []).length ? ' Newer matches show the score only until their ball-by-ball data is released.' : ''}</p></div><div class="bar">${tabs('res', { '': 'All', ...FMT }, s.fmt, 'Format')}</div><div id="results">${resultList(d, s)}</div></div>`;
 
 export function match(d, m) {
   const who = r => d.by[r[0]] ? name(d.by[r[0]]) : e(m.n?.[r[0]] || r[0]), T = i => e(d.meta.teams[i]), nth = {};
@@ -269,11 +288,12 @@ export function how(d) {
 ${d.meta.ball ? `<section><h2>Value of a delivery</h2><p>T20, before match impact, ground and opponent.</p><div class="calc"><div>${pick('ov', 'Over', opt(20, 1), String(s.over))}${pick('wk', 'Wickets down', opt(10), String(s.w))}${pick('hit', 'Outcome', [['0', 'Dot ball'], ['1', '1 run'], ['2', '2 runs'], ['3', '3 runs'], ['4', 'Four'], ['6', 'Six'], ['W', 'Wicket']], s.hit)}</div><div id="ball" aria-live="polite">${ballOut(d, s)}</div></div></section>` : ''}
 <section><h2>Compared with the ICC rankings</h2>${grid([['', r => `<b>${r[0]}</b>`, 'l'], ['ICC', r => r[1], 'l'], ['Cric Elo LK', r => r[2], 'l']], rules, 'text')}<p class="src">ICC rules from <a href="https://www.icc-cricket.com/news/mrf-tyres-icc-player-rankings">ICC player rankings</a>.</p></section>
 <section><h2>What is included</h2><p>Lanka Premier League since 2020, and the Major Clubs T20, Major Clubs Limited Over and Major League tournaments since 2024. Matches without ball-by-ball data are not counted, so some players have more cricket behind them than their page shows. Fielding ratings use dismissals only: dropped catches and runs saved are not in the data. Captaincy is not rated.</p></section>
-<section><h2>Updates</h2><p>The site looks for new match data every three hours and recalculates when there is any. Ratings move once Cricsheet has released a match\'s ball-by-ball data. Until then the result is listed as “Not rated yet”.</p></section>
+<section><h2>Updates</h2><p>The site looks for new match data every three hours and recalculates when there is any. Ratings move once Cricsheet has released a match\'s ball-by-ball data. Until then only the score is listed.</p></section>
 <section><h2>Player photos</h2><p>Photos are used with the permission of the player and the photographer, who is credited on the page. To have a photo removed, contact us and it will be taken down within 48 hours.</p></section></div>`;
 }
 
 export const foot = d => `<footer><div class="wrap"><p><b>Cric Elo LK</b></p>${d.meta.sample ? '<p>Demo data. All players, clubs and results shown are fictional.</p>' : ''}<p>Match data from <a href="https://cricsheet.org">Cricsheet</a> under <a href="https://opendatacommons.org/licenses/by/1-0/">ODC-BY 1.0</a>. Not affiliated with Sri Lanka Cricket or the ICC.</p></div></footer>`;
 
 export const NAV = [['home', 'Home'], ['rankings', 'Rankings'], ['results', 'Results'], ['clubs', 'Clubs'], ['compare', 'Compare'], ['how', 'Methodology']];
-export const top = (on, sample) => `<header class="top"><div class="wrap"><a class="mark" href="${href('home')}">Cric Elo LK</a><div class="find"><label class="vh" for="q">Search players</label><input id="q" type="search" placeholder="Search players" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits"><ul id="hits" hidden></ul></div></div><nav aria-label="Main"><div class="wrap">${NAV.map(([k, v]) => `<a href="${href(k)}" data-k="${k}"${k === on ? ' aria-current="page"' : ''}>${v}</a>`).join('')}</div></nav></header>${sample ? '<p class="demo">Demo data. Players and clubs are fictional.</p>' : ''}`;
+export const MARK = '<svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><rect width="28" height="28" rx="5" fill="#f2b632"/><path d="M6 21v-6h4v6zM12 21V10h4v11zM18 21V6h4v15z" fill="#0a2c5e"/></svg>';
+export const top = (on, sample) => `<header class="top"><div class="wrap"><a class="mark" href="${href('home')}">${MARK}Cric Elo LK</a><nav aria-label="Main">${NAV.map(([k, v]) => `<a href="${href(k)}" data-k="${k}"${k === on ? ' aria-current="page"' : ''}>${v}</a>`).join('')}</nav><div class="find"><label class="vh" for="q">Search players</label><input id="q" type="search" placeholder="Search players" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits"><ul id="hits" hidden></ul></div></div></header>${sample ? '<p class="demo">Demo data. Players and clubs are fictional.</p>' : ''}`;

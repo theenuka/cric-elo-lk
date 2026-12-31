@@ -17,6 +17,8 @@ const src = Object.fromEntries(['app.css', 'views.js', 'client.js'].map(f => [f,
 const app = createHash('sha1').update(Object.values(src).join()).digest('hex').slice(0, 8);
 src['client.js'] = src['client.js'].replace("'./views.js'", `'./views.js?v=${app}'`);
 for (const [f, text] of Object.entries(src)) fs.writeFileSync(path.join(out, f), text);
+fs.cpSync(path.join(root, 'web/src/fonts'), path.join(out, 'fonts'), { recursive: true });
+fs.writeFileSync(path.join(out, 'icon.svg'), V.MARK.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '));
 fs.writeFileSync(path.join(out, 'data/site.json'), JSON.stringify({ ...read('site'), app }));
 if (fs.existsSync(path.join(root, 'photos'))) fs.cpSync(path.join(root, 'photos'), path.join(out, 'photos'), { recursive: true });
 
@@ -26,7 +28,6 @@ const base = preview ? '' : process.env.BASE_PATH !== undefined ? `${process.env
 V.setAssets(base);
 if (!preview) V.setLink((k, s) => k === 'home' ? base : `${base}${{ player: 'players', club: 'clubs', match: 'results' }[k] || k}/${s ? s + '/' : ''}`);
 
-const fonts = 'https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap';
 const page = (title, about, on, body, url = '') => `<!DOCTYPE html>
 <html lang="en"${preview ? '' : ` data-base="${base}" data-app="${app}"`}>
 <head>
@@ -35,8 +36,9 @@ const page = (title, about, on, body, url = '') => `<!DOCTYPE html>
 ${preview ? `<meta name="description" content="${V.e(about)}">` : `<meta name="description" content="${V.e(about)}">
 <meta property="og:title" content="${V.e(title)}"><meta property="og:description" content="${V.e(about)}"><link rel="canonical" href="${origin}${base}${url}">${d.meta.sample ? '<meta name="robots" content="noindex">' : ''}`}
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="${fonts}">
+<meta name="theme-color" content="#0a2c5e">
+<link rel="icon" href="${base}icon.svg" type="image/svg+xml">
+<link rel="preload" href="${base}fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${base}app.css?v=${app}">
 </head>
 <body>

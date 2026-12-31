@@ -49,7 +49,7 @@ function size() {
   else if ($('#duel')) $('#duel').innerHTML = V.duel(d, C.a, C.b, C.fmt, w);
 }
 const press = (g, b) => g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
-const ranks = () => { $('#ranks').innerHTML = V.table(d, S); store.set('rankings', { fmt: S.fmt, kind: S.kind, club: S.club }); };
+const ranks = () => { $('#ranks').innerHTML = V.table(d, S); $('#cover').textContent = V.cover(d, S.fmt); store.set('rankings', { fmt: S.fmt, kind: S.kind, club: S.club }); };
 const pair = () => store.set('compare', [C.a.slug, C.b.slug, C.fmt]);
 
 main.addEventListener('click', ev => {

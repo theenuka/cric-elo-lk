@@ -11,7 +11,7 @@ import zipfile
 from io import BytesIO
 from pathlib import Path
 
-from . import audit, backtest, checks, config, export, parse, results, sample
+from . import audit, backtest, checks, config, export, parse, records, results, sample
 from .ratings import Ratings
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -35,17 +35,21 @@ def unpack(key, data):
     return new + fixed + len(had.keys() - files.keys())
 
 
-def fetch():
-    """Ask Cricsheet for each tournament, but only download the ones that changed."""
+def fetch(keep=False):
+    """Ask Cricsheet for each tournament, but only download the ones that changed.
+    With keep, do not ask at all when there is already a copy of everything."""
+    if keep and all(any((RAW / k).glob("*.json")) for k in [*config.TOURNAMENTS, records.INTL]):
+        print("using the last copy")
+        return 0
     memo = RAW / ".etags"
     tags, changed = json.loads(memo.read_text()) if memo.exists() else {}, 0
-    for key in config.TOURNAMENTS:
+    for key in [*config.TOURNAMENTS, records.INTL]:
         head = {"User-Agent": "cric-elo-lk (github.com/theenuka)"}
         if key in tags and any((RAW / key).glob("*.json")):
             head |= {h: v for h, v in zip(("If-None-Match", "If-Modified-Since"), tags[key]) if v}
         for wait in (5, 30, None):
             try:
-                with urllib.request.urlopen(urllib.request.Request(f"{SOURCE}/{key}_json.zip", headers=head), timeout=60) as r:
+                with urllib.request.urlopen(urllib.request.Request(f"{SOURCE}/{'sri_lanka_male' if key == records.INTL else key}_json.zip", headers=head), timeout=60) as r:
                     changed += unpack(key, r.read())
                     tags[key] = [r.headers.get("ETag"), r.headers.get("Last-Modified")]
                 break
@@ -55,8 +59,11 @@ def fetch():
                     break
                 if wait is None or err.code < 500:
                     raise
-            except (urllib.error.URLError, TimeoutError, zipfile.BadZipFile):
+            except (urllib.error.URLError, TimeoutError, zipfile.BadZipFile) as err:
                 if wait is None:
+                    if any((RAW / key).glob("*.json")):      # busy or blocked: keep what we have, ask again next time
+                        print(f"{key}: could not be downloaded ({err}), using the last copy")
+                        break
                     raise
             time.sleep(wait)
         memo.write_text(json.dumps(tags))
@@ -100,6 +107,7 @@ def main():
     ap.add_argument("cmd", choices=["build", "sample", "fetch", "import", "audit", "backtest", "tune", "freeze"])
     ap.add_argument("files", nargs="*", help="zips to import")
     ap.add_argument("--force", action="store_true", help="publish even if the checks complain")
+    ap.add_argument("--keep", action="store_true", help="fetch: use the copy we have, if there is one")
     a = ap.parse_args()
 
     if a.cmd == "sample":
@@ -110,7 +118,7 @@ def main():
     elif a.cmd == "fetch":
         real_only()
         RAW.mkdir(parents=True, exist_ok=True)
-        tell("new", fetch())
+        tell("new", fetch(a.keep))
     elif a.cmd == "import":
         real_only()
         for f in a.files:
@@ -130,7 +138,10 @@ def main():
         tmp = ROOT / "data/next"
         who = people() if real else {}
         newer = results.waiting(results.load(ROOT / "results.json", {t for m in matches for t in m.teams}), matches) if real else []
-        P, meta, _ = export.build(ratings, names, clubs, photos, not real, tmp, who, newer)
+        abroad = records.internationals(RAW, export.locals_(matches, who)) if real else []
+        P, meta, _ = export.build(ratings, names, clubs, photos, not real, tmp, who, newer, abroad)
+        if real:
+            print(f"{len(abroad)} internationals for the career records, up to {max((m.date for m in abroad), default='-')}")
         if set(who) - set(names):
             print("people.json has ids that are not in the data:", ", ".join(sorted(set(who) - set(names))))
         if newer:

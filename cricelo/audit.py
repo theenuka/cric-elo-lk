@@ -45,7 +45,7 @@ def run(raw_dir, site_dir):
     say, notes, games = [], defaultdict(list), defaultdict(list)
     bat, bowl, field = (defaultdict(Counter) for _ in range(3))
     names, checked, seen, sides, venues = defaultdict(set), Counter(), {}, defaultdict(Counter), Counter()
-    for f in sorted(Path(raw_dir).rglob("*.json")):
+    for f in sorted(q for k in TOURNAMENTS for q in (Path(raw_dir) / k).glob("*.json")):
         raw = json.loads(f.read_text())
         info, (event, fmt) = raw["info"], TOURNAMENTS[f.parent.name]
         if f.stem in seen or info.get("gender") == "female":

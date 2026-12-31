@@ -8,6 +8,7 @@ FORMATS = {
         impact=0.25,           # how much of a ball's value is its effect on the chance of winning
         damp=(0.40, 20),       # share of points shown after innings 1, innings needed for 100%
         career=6.0,            # weight of the whole career, in innings, next to recent form
+        settle=8.0,            # ordinary innings mixed into recent form, so one day moves it less
         window_days=365,       # must have played inside this window to be ranked
         min_innings=8,
         # cap: one freak day cannot rewrite a rating (runs, batting and bowling)
@@ -15,11 +16,11 @@ FORMATS = {
         skill_balls=90, prior=12.0, cap=(26, 9)),
     "od": dict(
         label="List A", overs=50, phases=(10, 40),
-        decay=0.97, half_life=365, impact=0.20, damp=(0.40, 20), career=6.0, window_days=365,
+        decay=0.97, half_life=365, impact=0.20, damp=(0.40, 20), career=6.0, settle=8.0, window_days=365,
         min_innings=8, skill_balls=150, prior=12.0, cap=(42, 18)),
     "fc": dict(
         label="First-class", overs=None, phases=(),
-        decay=0.97, half_life=365, damp=(0.40, 20), career=6.0, window_days=455,
+        decay=0.97, half_life=365, damp=(0.40, 20), career=6.0, settle=8.0, window_days=455,
         min_innings=8, skill_balls=300, prior=12.0, cap=(65, 30)),
 }
 

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from cricelo import audit, config, export, parse, results, sample
+from cricelo import audit, config, export, parse, records, results, sample
 from cricelo.ratings import Ratings
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -74,3 +74,17 @@ def test_a_result_makes_way_for_the_full_match(world):
     entry = dict(d=m.date, to=m.date, f=m.fmt, t=list(reversed(m.teams)), i=[])
     assert results.waiting([entry], world[0]) == []
     assert results.waiting([{**entry, "d": "2027-02-01", "to": "2027-02-01"}], world[0])
+
+
+def test_records_count_innings_like_a_scorecard(tmp_path):
+    ball = lambda a="A", n="B", r=0, **k: dict(batter=a, bowler="Z", non_striker=n, runs=dict(batter=r, extras=0, total=r), **k)
+    people = {n: n * 8 for n in "ABCZ"}
+    raw = dict(info=dict(dates=["2026-01-01"], gender="male", match_type="T20", team_type="international", teams=["Sri Lanka", "X"], outcome={},
+                         players={"Sri Lanka": ["A", "B", "C"], "X": ["Z"]}, registry=dict(people=people)),
+               innings=[dict(team="Sri Lanka", overs=[dict(over=0, deliveries=[ball(r=6), ball(wickets=[dict(kind="bowled", player_out="A")]), ball("C", r=4)])])])
+    (tmp_path / "_intl").mkdir()
+    (tmp_path / "_intl" / "1.json").write_text(json.dumps(raw))
+    got = records.tally(records.internationals(tmp_path, set(people.values())), set(people.values()))
+    assert got["A" * 8]["t20i"][:2] == [1, [1, 0, 6, "6", 2, 0, 0, 0, 1]]
+    assert got["B" * 8]["t20i"][1][:4] == [1, 1, 0, "0*"]          # never faced, still an innings and a not out
+    assert "Z" * 8 not in got                                       # opponents get no record here

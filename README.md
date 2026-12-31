@@ -62,6 +62,7 @@ For a custom domain, add it under Settings > Pages and point a CNAME record at `
 
 ## Before going public
 
+- Career records on the player pages (`cricelo/records.py`) come from the same files plus Sri Lanka's men's internationals. They are shown for information and are not part of the rating.
 - `people.json` holds facts Cricsheet does not have, by player id: the name people use (`WIA Fernando` is Avishka Fernando), a club move made before the first match for the new club, `local` for Sri Lankans only seen in the LPL, and `overseas` for guests in club cricket.
 - `results.json` lists matches that have been played but whose ball-by-ball data is not out. They show straight away as "Not rated yet" and disappear when the full match arrives. The build stops if the scores do not add up to the stated result.
 - `clubs.json` holds colours for the made-up clubs. Real clubs get plain colour tags until you add them there, using the club name exactly as Cricsheet writes it.

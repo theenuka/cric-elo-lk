@@ -24,7 +24,7 @@ jobs:
           path: data/raw
           key: cricsheet-${{ github.run_id }}
           restore-keys: cricsheet-
-      - run: python -m cricelo fetch
+      - run: python -m cricelo fetch --keep
       - run: rm -rf data/site data/scale.json
       - run: python -m cricelo build --force
       - name: Audit

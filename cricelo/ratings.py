@@ -78,7 +78,7 @@ class Ratings:
         if kind == "field":     # pulled towards an average fielder; half of average is zero
             return (num + FIELD_PRIOR * self.field_mean) / (den + FIELD_PRIOR) - self.field_mean / 2
         whole, k = tot / (n + self.cfg["prior"]), self.cfg["career"]
-        recent = num / (den + self.cfg["prior"] / 3)
+        recent = num / (den + self.cfg["settle"])
         w = den / (den + k) if den else 0.0
         return w * recent + (1 - w) * whole
 

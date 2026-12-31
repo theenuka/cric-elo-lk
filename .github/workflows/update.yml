@@ -47,7 +47,7 @@ jobs:
           restore-keys: cricsheet-
       - name: Look for new matches
         id: fetch
-        run: python -m cricelo fetch
+        run: python -m cricelo fetch ${{ github.event_name == 'push' && '--keep' || '' }}      # a code change needs no new download
 
       - name: Rate
         id: rate

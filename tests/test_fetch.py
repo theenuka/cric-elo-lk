@@ -11,7 +11,7 @@ from cricelo import __main__ as app
 
 @pytest.fixture
 def cricsheet(tmp_path, monkeypatch):
-    files, hits = {k: {"1.json": "{}"} for k in app.config.TOURNAMENTS}, []
+    files, hits = {k: {"1.json": "{}"} for k in [*app.config.TOURNAMENTS, "sri"]}, []
 
     class H(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -43,11 +43,22 @@ def cricsheet(tmp_path, monkeypatch):
 
 def test_downloads_only_what_changed(cricsheet):
     files, hits, raw = cricsheet
-    assert app.fetch() == 4 and hits == [200] * 4
-    assert app.fetch() == 0 and hits[4:] == [304] * 4
+    assert app.fetch() == 5 and hits == [200] * 5
+    assert app.fetch() == 0 and hits[5:] == [304] * 5
     files["mlt"]["2.json"] = "{}"                       # a new match
-    assert app.fetch() == 1 and hits[8:].count(200) == 1
+    assert app.fetch() == 1 and hits[10:].count(200) == 1
     files["mct"]["1.json"] = '{"corrected": 1}'         # a corrected scorecard
     assert app.fetch() == 1
     del files["mlt"]["1.json"]                          # a withdrawn match
     assert app.fetch() == 1 and [p.name for p in (raw / "mlt").glob("*.json")] == ["2.json"]
+
+
+def test_a_bad_download_keeps_the_last_copy(cricsheet, monkeypatch):
+    app.fetch()
+    before = sorted(p.name for p in (app.RAW / "lpl").glob("*.json"))
+    monkeypatch.setattr(app.time, "sleep", lambda s: None)
+    monkeypatch.setattr(app, "unpack", lambda *a: (_ for _ in ()).throw(zipfile.BadZipFile("a web page, not a zip")))
+    (app.RAW / ".etags").unlink()
+    assert app.fetch() == 0
+    assert sorted(p.name for p in (app.RAW / "lpl").glob("*.json")) == before
+    assert app.fetch(keep=True) == 0

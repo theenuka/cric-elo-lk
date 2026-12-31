@@ -57,11 +57,11 @@ def result_line(o):
     return f"{o['winner']} won" + (f" by {how}" if how else "") + (f" ({o['method']})" if o.get("method") else "")
 
 
-def read_match(path, names):
+def read_match(path, names, event=None, fmt=None, want=None):
     raw = json.loads(Path(path).read_text())
     info = raw["info"]
-    event, fmt = TOURNAMENTS.get(Path(path).parent.name, (None, None))
-    if fmt is None or info.get("gender") == "female":
+    event, fmt = (event, fmt(info)) if event else TOURNAMENTS.get(Path(path).parent.name, (None, None))
+    if fmt is None or info.get("gender") == "female" or (want and not want(info)):
         return None
     reg = info["registry"]["people"]
     pid = lambda n: reg.get(n, "name:" + n)
@@ -108,7 +108,7 @@ def read_match(path, names):
 
 def load(folder):
     names, seen, matches = {}, set(), []
-    for p in sorted(Path(folder).rglob("*.json")):
+    for p in sorted(q for k in TOURNAMENTS for q in (Path(folder) / k).glob("*.json")):
         if p.stem in seen:
             continue
         seen.add(p.stem)

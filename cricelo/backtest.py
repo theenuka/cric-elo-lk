@@ -71,28 +71,21 @@ def tune(matches, local):
         R.WIN_BONUS = was
         print(f"{name:34}" + "".join(f"{c:>16}" for c in cells) + f"    {np.average(vals, weights=ns):+.4f}")
 
-    base = dict(half_life=365, impact=.25, decay=.97, career=6, prior=12)
-    show("recent innings only", bonus=0, half_life=None, impact=0, decay=.97, career=0, prior=12)
-    for half, k in itertools.product((180, 270, 365, 545, 730), (3, 6, 12)):
-        show(f"half-life {half} career {k}", **{**base, "half_life": half, "career": k})
-    for d in (.93, .95, .99):
-        show(f"decay {d}", **{**base, "decay": d})
-    for a in (0, .2, .5, .75):
-        show(f"impact {a}", **{**base, "impact": a})
-    for w in (0, .1, .5):
-        show(f"win bonus {w}", bonus=w, **base)
-    for p in (6, 20):
-        show(f"prior {p}", **{**base, "prior": p})
+    base = dict(half_life=365, decay=.97, career=6, prior=12, settle=4)
+    for half, k, q in itertools.product((365, 545), (6, 10, 15), (4, 8, 12)):
+        show(f"half-life {half} career {k} settle {q}", **{**base, "half_life": half, "career": k, "settle": q})
 
 
 def leaders(matches, local, names, fmt="t20", n=15):
     """The top of the table under different memories, to see whether it looks right."""
     keep, ctx = dict(config.FORMATS[fmt]), None
     for kind in ("bat", "bowl"):
-        for half, k in ((180, 6), (365, 6), (365, 12), (730, 6)):
-            config.FORMATS[fmt].update(keep, half_life=half, career=k)
+        for half, k, q in ((365, 6, 4), (365, 10, 8), (365, 10, 12), (365, 15, 12), (545, 10, 8)):
+            config.FORMATS[fmt].update(keep, half_life=half, career=k, settle=q)
             rt = Ratings(matches, fmt, local=local, ctx=ctx)
             ctx = rt.ctx
+            step = [abs(b[1] - a[1]) for ln in rt.lines[kind].values() for a, b in zip(ln.hist[19:], ln.hist[20:])]
             top = sorted((p for p in rt.lines[kind] if p in local and rt.ranked(kind, p, rt.day)), key=lambda p: -rt.now(kind, p))
-            print(f"{fmt} {kind} half-life {half} career {k}: " + ", ".join(f"{i + 1} {names[p]} {rt.now(kind, p):.0f}" for i, p in enumerate(top[:n])))
+            print(f"{fmt} {kind} half-life {half} career {k} settle {q}: one innings moves a rating by {np.median(step):.0f}, one in twenty by {np.percentile(step, 95):.0f} | "
+                  + ", ".join(f"{i + 1} {names[p]} {rt.now(kind, p):.0f}" for i, p in enumerate(top[:n])))
     config.FORMATS[fmt].update(keep)
