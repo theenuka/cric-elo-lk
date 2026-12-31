@@ -97,7 +97,7 @@ def scorecards(ratings, team_no, names, show, keep=60):
     return out
 
 
-def build(ratings, names, clubs, photos, sample, out, people=None, newer=(), abroad=()):
+def build(ratings, names, clubs, photos, sample, out, people=None, newer=(), abroad=(), careers=None):
     people = people or {}
     every = [m for r in ratings.values() for m in r.matches]
     show = locals_(every, people)
@@ -192,6 +192,8 @@ def build(ratings, names, clubs, photos, sample, out, people=None, newer=(), abr
     rec_of = records.tally([*every, *abroad], show)
     for p in P.values():
         p["rec"] = rec_of.get(p["id"], {})
+        if p["id"] in (careers or {}):
+            p["tot"] = careers[p["id"]]
         p["wk"] = int(any(p["id"] in r.keepers for r in ratings.values()))
         t = max(p["f"].values(), key=lambda f: max(f.get(k, {}).get("p", 0) for k in ("bat", "bowl")))
         a, b = t.get("bat", {}).get("p", 0), t.get("bowl", {}).get("p", 0)
@@ -221,7 +223,7 @@ def build(ratings, names, clubs, photos, sample, out, people=None, newer=(), abr
     queue = [dict(d=m["d"], to=m["to"], f=m["f"], e=m["e"], v=m.get("v", ""), t=[team_no(t) for t in m["t"]], won=team_no(m["won"]) if m.get("won") else None,
                   res=R.line(m), src=m["src"], i=[dict(t=team_no(m["t"][k]), r=r, w=w, **(dict(dec=1) if dec else {})) for k, (r, w, dec) in ((k, R.side(s)) for k, s in m["i"])])
              for m in newer]
-    sig = hashlib.sha1((" ".join(sorted(f"{m.id}:{len(m.balls)}:{m.scores}" for m in every)) + json.dumps(queue) + f"{len(abroad)}{max((m.date for m in abroad), default='')}").encode()).hexdigest()[:12]
+    sig = hashlib.sha1((" ".join(sorted(f"{m.id}:{len(m.balls)}:{m.scores}" for m in every)) + json.dumps(queue) + f"{len(abroad)}{max((m.date for m in abroad), default='')}" + (json.dumps(careers, sort_keys=True) if careers else "")).encode()).hexdigest()[:12]
     meta = dict(sample=sample, sig=sig, built=datetime.now(timezone.utc).isoformat(timespec="seconds"), teams=teams, last=last, since=since, upto={f: r.day for f, r in ratings.items()},
                 matches={f: len(r.matches) for f, r in ratings.items()},
                 events=sorted({m.event for r in ratings.values() for m in r.matches}),

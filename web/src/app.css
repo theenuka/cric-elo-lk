@@ -52,7 +52,7 @@ main{padding-bottom:64px;min-height:72vh}
 .panel,.season{margin-top:40px;border-top:3px solid var(--navy)}
 .panel>header,.season>header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:12px 0 10px}.panel>header span{font-size:13px;color:var(--soft);text-align:right}.panel.first{border:0}
 .more{padding:0;border:0;background:none;color:var(--blue);font-weight:600;font-size:14px;white-space:nowrap;cursor:pointer}.more:hover{text-decoration:underline;text-underline-offset:3px}
-.empty{padding:34px 0;color:var(--soft)}.foot{padding:18px 0}.cover{font-size:14px;color:var(--soft)}.src{margin-top:12px;font-size:13.5px;max-width:92ch}.note{margin-top:22px;font-size:13.5px;color:var(--soft);max-width:92ch}.note a{color:var(--blue)}
+.empty{padding:34px 0;color:var(--soft)}.foot{padding:18px 0}.cover{font-size:14px;color:var(--soft)}.src{margin-top:12px;font-size:13.5px;max-width:92ch}.note{margin-top:22px;font-size:13.5px;color:var(--soft);max-width:92ch}.note a,.src a{color:var(--blue)}
 .home+.wrap>.cover{margin-top:18px}
 .btn{display:inline-flex;align-items:center;min-height:42px;padding:0 19px;border:1.5px solid var(--navy);border-radius:3px;background:none;color:var(--navy);font-weight:650;cursor:pointer;transition:background .12s,color .12s}.btn:hover{background:var(--navy);color:#fff;text-decoration:none}
 .hero .btn{border-color:#6f8cbb;color:#fff}.hero .btn:hover{background:#fff;border-color:#fff;color:var(--navy)}

@@ -52,6 +52,10 @@ The first run with real matches also writes `data/scale.json`, which fixes the 0
 
 Cricsheet releases club matches some time after they are played. With a free [cricketdata.org](https://cricketdata.org) key in the `CRICKETDATA_KEY` secret (**Settings > Secrets and variables > Actions**), the update also looks there once a day for finished first-class matches and rates them from the scorecard. Each card is checked first (runs, wickets and balls have to add up) and kept in `data/cards`. It gives way to the ball-by-ball match when that arrives. T20 and List A wait for Cricsheet, because there the over matters and a scorecard does not show it.
 
+### Career totals
+
+`python -m cricelo careers` reads whole-career figures for Sri Lanka internationals from the statistics box of their Wikipedia article (CC BY-SA 4.0), once a week, into `data/careers.json`. An article is used only when its highest score or best bowling and its match counts agree with our own count of the player's internationals. If a player's article has a different title, add `"article"` to his entry in `people.json`. The totals are for the player page and never touch a rating.
+
 ### Adding a result by hand
 
 Add a line to `results.json` when a match has finished but is not in Cricsheet yet, then push to `main`:
