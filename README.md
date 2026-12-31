@@ -65,6 +65,20 @@ Add a line to `results.json` when a match has finished but is not in Cricsheet y
 - `by` is `["runs", n]`, `["wickets", n]` or `["innings", n]`. Leave out `won` and `by` for a draw, and use `"note": "Match abandoned"` where that fits. Add `"dls": true` for a rain-rule result.
 - `src` is the page the score came from. `python -m pytest tests/test_rules.py` checks that every score adds up to the stated result.
 
+### Weekly post
+
+`Actions > Weekly post` draws three pictures (top five batters, bowlers and all-rounders) with a caption and the site address. It uses the format with matches that week; in quiet weeks the formats take turns. It runs on Mondays at 6:41 pm Colombo time and posts to Facebook and Instagram once it is connected. Run it by hand to see the pictures without posting.
+
+To connect it:
+
+1. Create the Facebook Page. Make the Instagram account a professional account and link it to the page.
+2. At [developers.facebook.com](https://developers.facebook.com/apps) create an app, and add the page and Instagram use cases. Under **App settings > Basic** use `<site address>/privacy/` as the privacy policy, then switch the app to **Live**. While it is in development mode only you can see what it posts.
+3. In the Graph API Explorer create a user token with `pages_show_list`, `pages_manage_posts`, `pages_read_engagement`, `instagram_basic` and `instagram_content_publish`. Extend it in the Access Token Debugger, then open `me/accounts` with the extended token and copy the page's `access_token`.
+4. Save that as the repository secret `META_PAGE_TOKEN`, under **Settings > Secrets and variables > Actions**. Never put it in a file.
+5. Run **Weekly post** with *Post it* switched on. `data/social/last.json` keeps the week, so nothing goes out twice.
+
+With a domain of your own, set the repository variable `SITE_URL` to it. Add the page addresses under `social` in `site.config.json` to show them in the footer.
+
 ### Trying a change
 
 Push to the `lab` branch, or run **Actions > Lab**. It checks the data and tries the formula on the real matches, and never touches the site.

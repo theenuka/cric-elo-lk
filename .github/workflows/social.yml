@@ -1,0 +1,65 @@
+name: Weekly post
+
+on:
+  schedule:
+    - cron: "11 13 * * 1"      # Mondays, 6:41 pm in Colombo
+  workflow_dispatch:
+    inputs:
+      post:
+        description: Post it. Leave this off to only draw the pictures.
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: social
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      READY: ${{ secrets.META_PAGE_TOKEN != '' }}
+      SEND: ${{ github.event_name == 'schedule' || inputs.post }}
+      SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+    steps:
+      - name: Not connected yet
+        if: env.READY != 'true'
+        run: echo "META_PAGE_TOKEN is not set, so nothing will be posted. See 'Weekly post' in the README." | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Draw
+        if: env.READY == 'true' || github.event_name != 'schedule'
+        run: |
+          [ -n "${{ vars.SITE_URL }}" ] && export SITE="${{ vars.SITE_URL }}"
+          node social/cards.mjs out
+          pip install -q playwright && playwright install --with-deps chromium > /dev/null
+          python social/post.py draw out
+          { echo '```'; cat out/caption.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: env.READY == 'true' || github.event_name != 'schedule'
+        with:
+          name: weekly-post
+          path: |
+            out/*.jpg
+            out/caption.txt
+      # Instagram fetches pictures from a public address, so they go into the repository first.
+      - name: Post
+        if: env.READY == 'true' && env.SEND == 'true'
+        env:
+          META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
+        run: |
+          git config user.name "${{ github.repository_owner }}"
+          git config user.email "${{ github.repository_owner_id }}+${{ github.repository_owner }}@users.noreply.github.com"
+          keep() { git add data/social; git diff --cached --quiet || { git commit -qm "$1"; git pull -q --rebase; git push -q; }; }
+          mkdir -p data/social && rm -f data/social/*.jpg && cp out/*.jpg data/social/ && keep "Weekly post pictures"
+          export PICTURES="https://raw.githubusercontent.com/${{ github.repository }}/$(git rev-parse HEAD)/data/social"
+          python social/post.py send out || failed=1
+          keep "Weekly post sent"
+          exit ${failed:-0}

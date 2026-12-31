@@ -185,16 +185,25 @@ function facts(x, kind) {
   return `<dl class="facts">${rows.map(([k, f, note]) => `<div><dt>${k}</dt><dd>${f(s)}${note ? ` <i>${note}</i>` : ''}</dd><small>${y ? `<span class="fn">Last </span>12 mo: ${f(y)}` : 'None in 12 mo'}</small></div>`).join('')}</dl>`;
 }
 
-const COMPS = [['Domestic', [['lpl', '<span class="fn">Lanka Premier League</span><span class="sn">LPL</span>'], ['club', 'Club T20'], ['od', 'List A'], ['fc', 'First-class']]], ['International', [['test', 'Tests'], ['odi', 'ODIs'], ['t20i', 'T20Is']]]];
+const COMPS = [['lpl', '<span class="fn">Lanka Premier League</span><span class="sn">LPL</span>'], ['club', 'Club T20'], ['od', 'List A'], ['fc', 'First-class']];
+const CAPS = [['test', 'Tests', 'Test'], ['odi', 'ODIs', 'ODI'], ['t20i', 'T20Is', 'T20I']];
+const sheet = (rows, cols, first) => `<div class="scroll"><table class="rec pin"><thead><tr><th scope="col" class="l">${first}</th>${cols.map(c => `<th scope="col">${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map(([r, n]) => `<tr><td class="l">${n}</td>${cols.map(c => `<td>${c[1](r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const BATS = [['Mat', r => r[0]], ['Inns', r => r[1][0]], ['NO', r => r[1][1]], ['Runs', r => `<b>${num(r[1][2])}</b>`], ['HS', r => r[1][3] || '–'], ['Avg', r => fix(r[1][2], r[1][0] - r[1][1])], ['SR', r => fix(r[1][2], r[1][4], 100, 1)], ['100', r => r[1][5]], ['50', r => r[1][6]], ['4s', r => r[1][7]], ['6s', r => r[1][8]]];
+const BOWLS = [['Mat', r => r[0]], ['Inns', r => r[2][0]], ['Overs', r => ov(r[2][1])], ['Runs', r => num(r[2][2])], ['Wkts', r => `<b>${r[2][3]}</b>`], ['Best', r => r[2][4] || '–'], ['Avg', r => fix(r[2][2], r[2][3])], ['Econ', r => fix(r[2][2], r[2][1], 6)], ['SR', r => fix(r[2][1], r[2][3], 1, 1)], ['5w', r => r[2][5]]];
 export function record(p, kind) {
-  const has = COMPS.map(([g, cs]) => [g, cs.filter(([k]) => p.rec?.[k])]).filter(x => x[1].length);
-  if (!has.length) return '';
-  const cols = kind === 'bowl' ? [['Mat', r => r[0]], ['Inns', r => r[2][0]], ['Overs', r => ov(r[2][1])], ['Runs', r => num(r[2][2])], ['Wkts', r => `<b>${r[2][3]}</b>`], ['Best', r => r[2][4] || '–'], ['Avg', r => fix(r[2][2], r[2][3])], ['Econ', r => fix(r[2][2], r[2][1], 6)], ['SR', r => fix(r[2][1], r[2][3], 1, 1)], ['5w', r => r[2][5]]]
-    : kind === 'field' ? [['Mat', r => r[0]], ['Catches', r => r[3][0]], ['Stumpings', r => r[3][1]], ['Run-outs', r => r[3][2]]]
-      : [['Mat', r => r[0]], ['Inns', r => r[1][0]], ['NO', r => r[1][1]], ['Runs', r => `<b>${num(r[1][2])}</b>`], ['HS', r => r[1][3] || '–'], ['Avg', r => fix(r[1][2], r[1][0] - r[1][1])], ['SR', r => fix(r[1][2], r[1][4], 100, 1)], ['100', r => r[1][5]], ['50', r => r[1][6]], ['4s', r => r[1][7]], ['6s', r => r[1][8]]];
-  return panel('Career record', `<div class="scroll"><table class="rec pin"><thead><tr><th scope="col" class="l">Competition</th>${cols.map(c => `<th scope="col">${c[0]}</th>`).join('')}</tr></thead>${has.map(([g, cs]) => `<tbody><tr class="grp"><th scope="colgroup" colspan="${cols.length + 1}" class="l">${g}</th></tr>${cs.map(([k, n]) => `<tr><td class="l">${n}</td>${cols.map(c => `<td>${c[1](p.rec[k])}</td>`).join('')}</tr>`).join('')}</tbody>`).join('')}</table></div><p class="cover src">Counted from ball-by-ball data: Lanka Premier League since 2020, club cricket since 2024, and internationals. Older club seasons are not available. International totals can be a little below the official ones, because some matches have no public ball-by-ball data.</p>`);
+  const rows = COMPS.filter(([k]) => p.rec?.[k]).map(([k, n]) => [p.rec[k], n]);
+  if (!rows.length) return '';
+  return panel('Domestic record', `${sheet(rows, kind === 'bowl' ? BOWLS : kind === 'field' ? [['Mat', r => r[0]], ['Catches', r => r[3][0]], ['Stumpings', r => r[3][1]], ['Run-outs', r => r[3][2]]] : BATS, 'Competition')}<p class="cover src">Counted from ball-by-ball data: Lanka Premier League since 2020 and club cricket since 2024. Older club seasons are not available.</p>`);
 }
-
+// Caps for Sri Lanka, most senior format first.
+const caps = p => CAPS.filter(([k]) => p.rec?.[k]).map(([k, many, one]) => [p.rec[k], many, one]);
+export function international(p) {
+  const c = caps(p);
+  if (!c.length) return '';
+  const rows = c.map(([r, many]) => [r, many]), bowled = rows.filter(([r]) => r[2][1]), n = (v, one, many) => `<span><strong>${num(v)}</strong>${v === 1 ? one : many}</span>`;
+  return `<section class="panel intl" id="international"><header><h2>International career</h2><span>Sri Lanka</span></header><div class="caps">${c.map(([r, many]) => `<div><h3>${many}</h3>${n(r[0], 'match', 'matches')}${n(r[1][2], 'run', 'runs')}${r[2][3] ? n(r[2][3], 'wicket', 'wickets') : ''}${n(r[3][0] + r[3][1], p.wk ? 'dismissal' : 'catch', p.wk ? 'dismissals' : 'catches')}</div>`).join('')}</div>
+<h3 class="sub">Batting and fielding</h3>${sheet(rows, [...BATS, ['Ct', r => r[3][0]], ['St', r => r[3][1]]], 'Format')}${bowled.length ? `<h3 class="sub">Bowling</h3>${sheet(bowled, BOWLS, 'Format')}` : ''}<p class="cover src">For the record only: international cricket does not count towards these ratings. Totals can be a little below the official ones, because some matches have no public ball-by-ball data.</p></section>`;
+}
 const MEASURE = {
   bat: [['Average', s => s.outs ? s.runs / s.outs : null, v => v.toFixed(2)], ['Strike rate', s => s.balls ? s.runs / s.balls * 100 : null, v => v.toFixed(1)], ['Balls hit for four or six', s => s.balls ? (s.f4 + s.f6) / s.balls * 100 : null, v => `${v.toFixed(1)}%`], ['Innings of 50 or more', s => s.inn ? (s.f50 + s.f100) / s.inn * 100 : null, v => `${v.toFixed(0)}%`]],
   bowl: [['Average', s => s.wkts ? s.runs / s.wkts : null, v => v.toFixed(2), 1], ['Economy', s => s.balls ? s.runs / s.balls * 6 : null, v => v.toFixed(2), 1], ['Balls per wicket', s => s.wkts ? s.balls / s.wkts : null, v => v.toFixed(1), 1], ['Wickets per innings', s => s.inn ? s.wkts / s.inn : null, v => v.toFixed(2)]],
@@ -216,6 +225,7 @@ export function playerBody(d, p, fmt, kind, w) {
   const form = x.h.map((r, i) => [r, i ? r[1] - x.h[i - 1][1] : null]).slice(-10).reverse();
   const stand = standing(d, p, fmt, kind);
   return `${facts(x, kind)}<div class="${stand ? 'chart-side' : ''}">${panel('Rating history', `<div id="chart">${chart([{ h: x.h, color: '#0b4aa2', name: p.name }], d.meta.teams, w)}</div>`, `<span>${x.h.length > 1 ? `Last ${x.h.length} innings` : ''}</span>`)}${stand}</div>
+${international(p)}
 ${record(p, kind)}
 ${panel(`${KIND[kind]} by year`, grid(cols, [...x.yr, ['Career', x.st]], 'last pin'))}
 <div class="${field ? '' : 'halves'}">${panel('Recent innings', grid([['Date', r => dy(r[0][0]), 'l'], ['Opposition', r => `<span class="fn">${e(nick(d, r[0][2]))}</span><span class="sn">${e(abbr(d, r[0][2]))}</span>`, 'l'], [bat ? 'Score' : field ? 'Dismissals' : 'Figures', r => e(r[0][3]), 'nw'], ['Rating', r => r[0][1]], ['+/−', r => r[1] == null ? '–' : signed(r[1])]], form))}
@@ -228,7 +238,7 @@ export function player(d, p, s) {
   const rank = v => v.rk ? `No. ${v.rk}` : 'Unranked';
   const cell = (f, k) => { const v = p.f[f][k]; return v ? `<td><button type="button" data-fmt="${f}" data-kind="${k}" aria-pressed="${f === t.fmt && k === t.kind}"><b>${v.p}</b><small>${rank(v)}</small></button></td>` : '<td><span>–</span></td>'; };
   const all = fmts.some(f => p.f[f].all);
-  return `<section class="hero prof"><div class="wrap"><div class="pid">${photo(p, 'xl')}<div><h1>${e(p.name)}</h1><p>${role(p)}<br>${p.c.slug ? `<a href="${href('club', p.c.slug)}">${dot(p.c)}${e(p.c.name)}</a>` : e(p.c.name)}</p>${p.photo ? `<p class="credit">Photo: ${e(p.photo.credit)} (${e(p.photo.licence)})</p>` : ''}</div></div>
+  return `<section class="hero prof"><div class="wrap"><div class="pid">${photo(p, 'xl')}<div><h1>${e(p.name)}</h1><p>${role(p)}<br>${p.c.slug ? `<a href="${href('club', p.c.slug)}">${dot(p.c)}${e(p.c.name)}</a>` : e(p.c.name)}</p>${caps(p).length ? `<p class="lk"><a href="#international">Sri Lanka: ${caps(p).map(([r, many, one]) => `<span class="nw">${r[0]} ${r[0] === 1 ? one : many}</span>`).join(', ')}</a></p>` : ''}${p.photo ? `<p class="credit">Photo: ${e(p.photo.credit)} (${e(p.photo.licence)})</p>` : ''}</div></div>
 <div class="now"><small>${FMT[t.fmt]} ${KIND[t.kind].toLowerCase()}</small>${nums(x.p, 'xl')}<p><b>${rank(x)}</b><br>Best ${x.peak[0]}, ${mon(x.peak[1])} ${x.peak[1].slice(0, 4)}</p></div>
 <div class="acts"><a class="btn" href="${href('compare')}?a=${e(p.slug)}" data-with="${e(p.slug)}">Compare</a>${share}</div>
 <div class="mx" role="group" aria-label="Choose format and discipline"><table><thead><tr><td></td>${kinds.map(k => `<th scope="col">${KIND[k]}</th>`).join('')}${all ? '<th scope="col">All-round</th>' : ''}</tr></thead><tbody>${fmts.map(f => `<tr><th scope="row">${FMT[f]}</th>${kinds.map(k => cell(f, k)).join('')}${all ? `<td><span>${p.f[f].all ? `<b>${p.f[f].all.p}</b><small>${rank(p.f[f].all)}</small>` : '–'}</span></td>` : ''}</tr>`).join('')}</tbody></table></div></div></section>
