@@ -114,7 +114,8 @@ def read(text):
                     whole(f.get("deliveries" + n, "")), whole(f.get("wickets" + n, "")), like("bowl avg" + n, r"\d+(\.\d+)?", float), five, like("best bowling" + n, r"\d+/\d+"),
                     *pair(f.get("catches/stumpings" + n, "") or f.get("catches stumpings" + n, ""))]
     if out:
-        out["date"] = f.get("date", "")
+        day, year = f.get("date", ""), f.get("year", "")
+        out["date"] = day if re.search(r"\d{4}", day) else f"{day} {year}".strip() if year.isdigit() else day
     return out
 
 
@@ -124,8 +125,8 @@ def same(rec, got):
     if not both:
         return False
     near = all(.5 * rec[k][0] - 3 <= got[k][0] <= 1.5 * rec[k][0] + 6 for k in both)
-    top = any(rec[k][1][0] and rec[k][1][3].rstrip("*") == (got[k][5] or "").rstrip("*") for k in both)
-    return near and top
+    best = any(rec[k][1][0] and rec[k][1][3].rstrip("*") == (got[k][5] or "").rstrip("*") for k in both) or any(rec[k][2][3] and rec[k][2][4] == got[k][10] for k in both)
+    return near and best
 
 
 def find(players, who=None):
