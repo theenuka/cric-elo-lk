@@ -60,6 +60,7 @@ export const photo = (p, cls = '') => p.photo
   : `<span class="ph ${cls}" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M24 9.5c5 0 8.6 3.800 8.6 9.200 0 5.700-3.700 10.800-8.6 10.800s-8.6-5.100-8.6-10.800c0-5.400 3.600-9.200 8.6-9.200ZM6 48c.6-9.300 6.400-14.600 13-15.700 1.400 1.300 3.100 2 5 2s3.600-.7 5-2c6.600 1.100 12.400 6.400 13 15.700Z"/></svg></span>`;
 
 const dot = c => `<i class="dot" style="background:${e(c.main)}"></i>`;
+const form5 = (c, h) => `<small>${dot(c)}<span class="fn">${e(c.name)}</span><span class="sn">${e(c.short || c.name)}<i>${h}</i></span></small>`;
 const clubTag = c => `<small>${dot(c)}<span class="fn">${e(c.name)}</span><span class="sn">${e(c.short || c.name)}</span></small>`;
 export const player_ = (p, sub) => `<a class="pl" href="${href('player', p.slug)}">${photo(p)}<span><b>${nm(p)}</b>${sub ?? clubTag(p.c)}</span></a>`;
 const name = p => `<a href="${href('player', p.slug)}">${nm(p)}</a>`;
@@ -84,15 +85,17 @@ function topTen(d, fmt, kind) {
   const rows = list(d, fmt, kind).slice(0, 10), [a, ...rest] = rows;
   if (!a) return '';
   const x = p => p.f[fmt][kind];
-  return panel(KIND[kind], `<a class="lead" href="${href('player', a.slug)}">${photo(a, 'lg')}<span><b>${e(a.name)}</b>${`<small>${dot(a.c)}${e(a.c.name)}</small>`}</span><strong>${x(a).p}</strong></a><ol class="ten" start="2">${rest.map(p => `<li><span class="rk">${x(p).rk}</span>${kind === 'all' ? '' : shift(x(p))}${name(p)}<small>${dot(p.c)}${e(p.c.short)}</small><strong>${x(p).p}</strong></li>`).join('')}</ol>`, `<a class="more" href="${href('rankings')}" data-go="${fmt},${kind}">Full table</a>`);
+  return panel(KIND[kind], `<a class="lead" href="${href('player', a.slug)}">${photo(a, 'lg')}<span><b>${e(a.name)}</b><small>${dot(a.c)}${e(a.c.nick || a.c.name)}</small></span><strong>${x(a).p}</strong></a><ol class="ten" start="2">${rest.map(p => `<li><span class="rk">${x(p).rk}</span>${kind === 'all' ? '' : shift(x(p))}${name(p)}<small>${dot(p.c)}${e(p.c.short)}</small><strong>${x(p).p}</strong></li>`).join('')}</ol>`, `<a class="more" href="${href('rankings')}" data-go="${fmt},${kind}">Full table</a>`);
 }
 export const tops = (d, fmt) => ['bat', 'bowl', 'all', 'field'].map(k => topTen(d, fmt, k)).join('');
 
 const score = (d, m, t) => m.i.filter(i => i.t === t).map(i => `${i.r}${i.w === 10 ? '' : `/${i.w}`}${i.dec ? 'd' : ''}`).join(' & ');
 const when = m => m.to && m.to !== m.d ? `${m.d.slice(5, 7) === m.to.slice(5, 7) ? +m.d.slice(8, 10) : short(m.d)}–${short(m.to)}` : short(m.d);
+const nick = (d, t) => d.meta.nick?.[t] || d.meta.teams[t];
 const abbr = (d, t) => { const n = d.meta.teams[t]; return d.club[n]?.short || n; };
-const result = (d, m) => { const tag = m.id ? 'a' : 'div';
-  return `<${tag} class="res"${m.id ? ` href="${href('match', m.id)}"` : ''}><small>${when(m)}, ${FMT[m.f]}${m.id ? '' : '<i class="wait">Not rated yet</i>'}</small>${m.t.map(t => `<span class="${m.won === t ? 'w' : ''}"><em>${e(d.meta.teams[t])}</em><b>${score(d, m, t)}</b></span>`).join('')}<small>${e(m.res)}</small></${tag}>`; };
+const verdict = (d, m) => e(m.res.replace(d.meta.teams[m.won ?? m.t[0]], nick(d, m.won ?? m.t[0])));
+const result = (d, m, group) => { const tag = m.id ? 'a' : 'div';
+  return `<${tag} class="res"${m.id ? ` href="${href('match', m.id)}"` : ''}><small>${group ? e(m.v || '') : `${when(m)}, ${FMT[m.f]}${m.id ? '' : '<i class="wait">Not rated yet</i>'}`}</small>${m.t.map(t => `<span class="${m.won === t ? 'w' : ''}"><em>${dot(d.club[d.meta.teams[t]] || { main: '#5b6470' })}${e(nick(d, t))}</em><b>${score(d, m, t)}</b></span>`).join('')}<small>${verdict(d, m)}</small></${tag}>`; };
 // The strip of recent scores at the top of the home page.
 const strip = d => `<section class="strip" aria-label="Latest scores" tabindex="0">${d.feed.slice(0, 14).map(m => { const tag = m.id ? 'a' : 'div', by = m.res.replace(/^.* (won by .*)$/, '$1');
   return `<${tag} class="card"${m.id ? ` href="${href('match', m.id)}"` : ''}><small>${FMT[m.f]}, ${when(m)}</small>${m.t.map(t => `<span class="${m.won === t ? 'w' : ''}"><em>${dot(d.club[d.meta.teams[t]] || { main: '#5b6470' })}${e(abbr(d, t))}</em><b>${score(d, m, t)}</b></span>`).join('')}<small>${m.won == null ? e(m.res) : `${e(abbr(d, m.won))} ${e(by)}`}</small></${tag}>`; }).join('')}<a class="card all" href="${href('results')}">All results</a></section>`;
@@ -102,14 +105,14 @@ export const cover = (d, fmt) => { const n = (d.waiting || []).filter(m => m.f =
 
 function movers(d) {
   const top = d.movers.filter(m => m.mv > 0 && m.rk <= 50).slice(0, 5), low = d.movers.filter(m => m.mv < 0 && m.pr <= 50).slice(-5).reverse();
-  const cols = [['Player', m => player_(d.by[m.id], `<small>${FMT[m.fmt]} ${KIND[m.kind].toLowerCase()}</small>`)], ['Key innings', m => e(m.did), 'l h2'], ['Rank', m => `${m.pr} → ${m.rk}`, 'h2'], ['Rating', m => `<strong>${m.p}</strong>`], ['Change', m => signed(m.mv)]];
+  const cols = [['Player', m => player_(d.by[m.id], `<small>${FMT[m.fmt]} ${KIND[m.kind].toLowerCase()}</small>`)], ['Key innings', m => e(m.did.replace(/ v (.*)$/, (s, t) => ` v ${nick(d, d.meta.teams.indexOf(t))}`)), 'l h2'], ['Rank', m => `${m.pr} → ${m.rk}`, 'h2'], ['Rating', m => `<strong>${m.p}</strong>`], ['Change', m => signed(m.mv)]];
   return grid(cols, top, 'mov') + `<h3>Fallers</h3>` + grid(cols, low, 'mov');
 }
 
 export const home = (d, fmt = 't20') => `<div class="wrap">${strip(d)}<div class="title"><h1>Sri Lanka domestic player ratings</h1><p>${num(Object.values(d.meta.matches).reduce((a, b) => a + b, 0))} matches and ${num(d.meta.balls)} deliveries since 2020. ${updated(d)}.</p></div>
 <div class="bar">${tabs('home', FMT, fmt, 'Format')}<p class="cover" id="cover">${cover(d, fmt)}</p></div><div class="four" id="tops">${tops(d, fmt)}</div>
 <div class="main-side">${panel('Biggest movers', `<h3>Risers</h3>${movers(d)}`, `<span>${short(d.meta.since)} to ${short(d.meta.last)}</span>`)}
-${panel('Squad ratings', `<ol class="ten sq">${squads(d).slice(0, 10).map(({ c, v }, i) => `<li><span class="rk">${i + 1}</span><a href="${href('club', c.slug)}">${dot(c)}<span class="fn">${e(c.name)}</span><span class="sn">${e(c.name)}</span></a>${form(c)}<strong>${v}</strong></li>`).join('')}</ol>`, `<a class="more" href="${href('clubs')}">All clubs</a>`)}</div></div>`;
+${panel('Squad ratings', `<ol class="ten sq">${squads(d).slice(0, 14).map(({ c, v }, i) => `<li><span class="rk">${i + 1}</span><a href="${href('club', c.slug)}">${dot(c)}${e(c.nick || c.name)}</a>${form(c)}<strong>${v}</strong></li>`).join('')}</ol>`, `<a class="more" href="${href('clubs')}">All clubs</a>`)}</div></div>`;
 
 /* ---------- rankings ---------- */
 
@@ -130,7 +133,7 @@ export function table(d, s) {
   if (s.sort === 'Best') rows = [...rows].sort((a, b) => b.f[s.fmt][s.kind].peak[0] - a.f[s.fmt][s.kind].peak[0]);
   const all = s.kind === 'all', shown = rows.slice(0, s.n || 50), th = (k, t, c = '', title = '') => `<th scope="col" class="${c}"${title ? ` title="${title}"` : ''}${(s.sort || 'Rating') === k ? ' aria-sort="descending"' : ''}><button type="button" data-sort="${k}">${t}</button></th>`;
   return `<p class="cover in">${cover(d, s.fmt)}</p><div class="scroll"><table class="rank${all ? '' : ' icc'}"><thead>${all ? '' : `<tr class="over"><th colspan="4" class="o1"></th><th colspan="${cols.length}" class="h2 yr">Last 12 months</th><th colspan="2"></th></tr>`}<tr><th scope="col">Pos</th>${all ? '' : '<th scope="col"><span class="vh">Movement</span></th>'}<th scope="col" class="l">Player</th>${all ? '' : `<th scope="col" class="l fv">Last five</th>`}${cols.map(c => th(c[0], c[0], c[2], c[3])).join('')}${th('Rating', 'Rating')}${all ? '' : th('Best', 'Career best', 'h1')}</tr></thead><tbody>${shown.map(p => { const x = p.f[s.fmt][s.kind];
-    return `<tr><td class="rk">${x.rk}</td>${all ? '' : `<td class="mvc">${shift(x)}</td>`}<td class="l">${player_(p)}</td>${all ? '' : `<td class="l five fv">${five(x.h, s.kind)}</td>`}${cols.map(c => `<td class="${c[2] || ''}">${c[4] ? c[4](x) : val(p, c)}</td>`).join('')}<td class="rt">${x.p}</td>${all ? '' : `<td class="h1 pk"><b>${x.peak[0]}</b> <small>v ${e(abbr(d, x.peak[2]))}, ${mon(x.peak[1])} ${x.peak[1].slice(0, 4)}</small></td>`}</tr>`; }).join('')}</tbody></table></div>${rows.length > shown.length ? `<p class="foot"><button type="button" class="btn" id="more">Show ${Math.min(50, rows.length - shown.length)} more</button></p>` : ''}`;
+    return `<tr><td class="rk">${x.rk}</td>${all ? '' : `<td class="mvc">${shift(x)}</td>`}<td class="l">${player_(p, all ? undefined : form5(p.c, five(x.h, s.kind)))}</td>${all ? '' : `<td class="l five fv">${five(x.h, s.kind)}</td>`}${cols.map(c => `<td class="${c[2] || ''}">${c[4] ? c[4](x) : val(p, c)}</td>`).join('')}<td class="rt">${x.p}</td>${all ? '' : `<td class="h1 pk"><b>${x.peak[0]}</b> <small>v ${e(abbr(d, x.peak[2]))}, ${mon(x.peak[1])} ${x.peak[1].slice(0, 4)}</small></td>`}</tr>`; }).join('')}</tbody></table></div>${rows.length > shown.length ? `<p class="foot"><button type="button" class="btn" id="more">Show ${Math.min(50, rows.length - shown.length)} more</button></p>` : ''}`;
 }
 
 export const rankings = (d, s = { fmt: 't20', kind: 'bat', club: '', n: 50 }) => `<div class="wrap"><div class="title"><h1>Player rankings</h1><p>${updated(d)}. Minimum ${d.meta.need.play} innings (${d.meta.need.field} in the field) and an appearance in the last 12 months, or 15 for first-class.</p></div>
@@ -161,13 +164,21 @@ const bowlCols = first => [first, ['Inns', r => r[1].inn], ['Overs', r => ov(r[1
 
 const fieldCols = first => [first, ['Inns', r => r[1].inn], ['Catches', r => r[1].ct], ['Stumpings', r => r[1].st], ['Run-outs', r => r[1].ro], ['Total', r => r[1].ct + r[1].st + r[1].ro], ['Per innings', r => fix(r[1].ct + r[1].st + r[1].ro, r[1].inn)]];
 
+// The numbers people look for first: whole career, with the last 12 months underneath.
+function facts(x, kind) {
+  const s = x.st, y = x.y1, rows = kind === 'bat' ? [['Innings', t => t.inn], ['Runs', t => num(t.runs)], ['Average', t => fix(t.runs, t.outs)], ['Strike rate', t => fix(t.runs, t.balls, 100, 1)], ['Highest', t => t.hs], ['100s / 50s', t => `${t.f100} / ${t.f50}`]]
+    : kind === 'bowl' ? [['Innings', t => t.inn], ['Wickets', t => t.wkts], ['Average', t => fix(t.runs, t.wkts)], ['Economy', t => fix(t.runs, t.balls, 6)], ['Strike rate', t => fix(t.balls, t.wkts, 1, 1)], ['Best', t => t.best]]
+      : [['Innings', t => t.inn], ['Catches', t => t.ct], ['Stumpings', t => t.st], ['Run-outs', t => t.ro], ['Per innings', t => fix(t.ct + t.st + t.ro, t.inn)]];
+  return `<dl class="facts">${rows.map(([k, f]) => `<div><dt>${k}</dt><dd>${f(s)}</dd><small>${y ? `<span class="fn">Last </span>12 mo: ${f(y)}` : 'None in 12 mo'}</small></div>`).join('')}</dl>`;
+}
+
 export function playerBody(d, p, fmt, kind, w) {
   const x = p.f[fmt][kind], bat = kind === 'bat', field = kind === 'field', cols = (bat ? batCols : field ? fieldCols : bowlCols)(['Year', r => r[0] === 'Career' ? '<b>Career</b>' : r[0], 'l']);
   const met = d.duels.filter(r => r[0] === fmt && r[bat ? 1 : 2] === p.id).map(r => ({ o: d.by[r[bat ? 2 : 1]], b: r[3], r: r[4], w: r[5] })).filter(r => r.o).sort((a, b) => b.b - a.b).slice(0, 8);
   const form = x.h.map((r, i) => [r, i ? r[1] - x.h[i - 1][1] : null]).slice(-10).reverse();
-  return `${panel('Rating history', `<div id="chart">${chart([{ h: x.h, color: '#0b4aa2', name: p.name }], d.meta.teams, w)}</div>`, `<span>Last ${x.h.length} innings</span>`)}
+  return `${facts(x, kind)}${panel('Rating history', `<div id="chart">${chart([{ h: x.h, color: '#0b4aa2', name: p.name }], d.meta.teams, w)}</div>`, `<span>Last ${x.h.length} innings</span>`)}
 ${panel(`${KIND[kind]} by year`, grid(cols, [...x.yr, ['Career', x.st]], 'last'))}
-<div class="${field ? '' : 'halves'}">${panel('Recent innings', grid([['Date', r => dy(r[0][0]), 'l'], ['Opposition', r => e(d.meta.teams[r[0][2]]), 'l'], [bat ? 'Score' : field ? 'Dismissals' : 'Figures', r => e(r[0][3])], ['Rating', r => r[0][1]], ['+/−', r => r[1] == null ? '–' : signed(r[1])]], form))}
+<div class="${field ? '' : 'halves'}">${panel('Recent innings', grid([['Date', r => dy(r[0][0]), 'l'], ['Opposition', r => `<span class="fn">${e(nick(d, r[0][2]))}</span><span class="sn">${e(abbr(d, r[0][2]))}</span>`, 'l'], [bat ? 'Score' : field ? 'Dismissals' : 'Figures', r => e(r[0][3]), 'nw'], ['Rating', r => r[0][1]], ['+/−', r => r[1] == null ? '–' : signed(r[1])]], form))}
 ${field ? '' : `<div>${panel(fmt === 'fc' ? 'By innings' : 'By phase', grid(bat ? [['', r => r[0], 'l'], ['Runs', r => r[1][0]], ['Balls', r => r[1][1]], ['Outs', r => r[1][2]], ['Avg', r => fix(r[1][0], r[1][2])], ['SR', r => fix(r[1][0], r[1][1], 100, 1)]] : [['', r => r[0], 'l'], ['Overs', r => ov(r[1][1])], ['Runs', r => r[1][0]], ['Wkts', r => r[1][2]], ['Econ', r => fix(r[1][0], r[1][1], 6)], ['SR', r => fix(r[1][1], r[1][2], 1, 1)]], x.ph.map((v, i) => [PHASE[fmt][i], v])))}
 ${met.length ? panel(bat ? 'Against bowlers' : 'Against batters', grid([[bat ? 'Bowler' : 'Batter', r => name(r.o), 'l'], ['Balls', r => r.b], ['Runs', r => r.r], ['Outs', r => r.w], ['SR', r => fix(r.r, r.b, 100, 1)]], met), '<span>Min. 12 balls</span>') : ''}</div>`}</div>`;
 }
@@ -203,13 +214,19 @@ export function compare(d, a, b, fmt = 't20', w) {
 
 /* ---------- results ---------- */
 
-export const results = d => `<div class="wrap"><div class="title"><h1>Results</h1><p>Last ${d.feed.length} matches. Open a rated match for its scorecard and rating changes. ${(d.waiting || []).length ? 'Matches marked “Not rated yet” are waiting for ball-by-ball data.' : ''}</p></div><section class="panel results list">${d.feed.map(m => result(d, m)).join('')}</section><section class="panel wide">${grid([['Date', m => `${when(m)} ${(m.to || m.d).slice(0, 4)}`, 'l nw'], ['Format', m => FMT[m.f], 'l h2'], ['Match', m => { const t = m.t.map(t => e(d.meta.teams[t])).join(' v '); return m.id ? `<a href="${href('match', m.id)}">${t}</a>` : `${t}<i class="wait">Not rated yet</i>`; }, 'l'], ['Scores', m => m.t.map(t => score(d, m, t)).filter(Boolean).join(', '), 'l h1'], ['Result', m => e(m.res), 'l'], ['Venue', m => e(m.v), 'l h1']], d.feed)}</section></div>`;
+export function resultList(d, s = { fmt: '', n: 36 }) {
+  const all = d.feed.filter(m => !s.fmt || m.f === s.fmt), by = new Map();
+  for (const m of all.slice(0, s.n)) { const k = `${when(m)} ${(m.to || m.d).slice(0, 4)}|${m.f}|${m.id ? '' : 1}`; by.set(k, [...(by.get(k) || []), m]); }
+  return `${[...by].map(([k, ms]) => { const [w, f, late] = k.split('|');
+    return `<section class="round"><h2>${w}<small>${FMT[f]}</small>${late ? '<i class="wait">Not rated yet</i>' : ''}</h2><div class="games">${ms.map(m => result(d, m, true)).join('')}</div></section>`; }).join('')}${all.length > s.n ? '<p><button type="button" class="btn" id="older">Show older results</button></p>' : ''}`;
+}
+export const results = (d, s = { fmt: '', n: 36 }) => `<div class="wrap"><div class="title"><h1>Results</h1><p>Open a match for its scorecard and rating changes.${(d.waiting || []).length ? ' Matches marked “Not rated yet” are waiting for ball-by-ball data.' : ''}</p></div><div class="bar">${tabs('res', { '': 'All', ...FMT }, s.fmt, 'Format')}</div><div id="results">${resultList(d, s)}</div></div>`;
 
 export function match(d, m) {
   const who = r => d.by[r[0]] ? name(d.by[r[0]]) : e(m.n?.[r[0]] || r[0]), T = i => e(d.meta.teams[i]), nth = {};
   return `<div class="wrap"><div class="title"><p><a href="${href('results')}">Results</a></p><h1>${T(m.t[0])} v ${T(m.t[1])}</h1><p>${FMT[m.f]}, ${e(m.v)}, ${day(m.d)}</p></div>
 <section class="panel mt">${m.t.map(t => `<p class="${m.won === t ? 'w' : ''}"><span>${T(t)}</span><b>${score(d, m, t)}</b></p>`).join('')}<p class="rs">${e(m.res)}</p></section>
-${m.i.map(i => { nth[i.t] = (nth[i.t] || 0) + 1; return `<h2 class="inn">${T(i.t)}${m.f === 'fc' ? `, ${nth[i.t] === 1 ? '1st' : '2nd'} innings` : ''} <span>${i.r}${i.w === 10 ? ' all out' : `/${i.w}${i.dec ? ' declared' : ''}`} (${ov(i.b)} ov)</span></h2><div class="halves">${panel('Batting', grid([['Batter', who, 'l'], ['R', r => `<b>${r[1]}${r[5] ? '' : '*'}</b>`], ['B', r => r[2]], ['4s', r => r[3], 'h2'], ['6s', r => r[4], 'h2'], ['SR', r => fix(r[1], r[2], 100, 1)], ['Rating', r => r[6]], ['+/−', r => signed(r[7])]], i.bat))}${panel('Bowling', grid([['Bowler', who, 'l'], ['O', r => ov(r[1])], ['R', r => r[2]], ['W', r => `<b>${r[3]}</b>`], ['Econ', r => fix(r[2], r[1], 6)], ['Rating', r => r[4]], ['+/−', r => signed(r[5])]], i.bowl))}</div>`; }).join('')}</div>`;
+${m.i.map(i => { nth[i.t] = (nth[i.t] || 0) + 1; return `<h2 class="inn">${T(i.t)}${m.f === 'fc' ? `, ${nth[i.t] === 1 ? '1st' : '2nd'} innings` : ''} <span>${i.r}${i.w === 10 ? ' all out' : `/${i.w}${i.dec ? ' declared' : ''}`} (${ov(i.b)} ov)</span></h2><div class="halves">${panel('Batting', grid([['Batter', who, 'l'], ['R', r => `<b>${r[1]}${r[5] ? '' : '*'}</b>`], ['B', r => r[2]], ['4s', r => r[3], 'h2'], ['6s', r => r[4], 'h2'], ['SR', r => fix(r[1], r[2], 100, 1), 'h2'], ['Rating', r => r[6]], ['+/−', r => signed(r[7])]], i.bat))}${panel('Bowling', grid([['Bowler', who, 'l'], ['O', r => ov(r[1])], ['R', r => r[2]], ['W', r => `<b>${r[3]}</b>`], ['Econ', r => fix(r[2], r[1], 6), 'h2'], ['Rating', r => r[4]], ['+/−', r => signed(r[5])]], i.bowl))}</div>`; }).join('')}</div>`;
 }
 
 /* ---------- clubs ---------- */

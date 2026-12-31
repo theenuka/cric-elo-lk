@@ -2,6 +2,7 @@
 // node web/build.mjs --preview  -> preview/  one page, for sharing a look
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import * as V from './src/views.js';
 
 const root = path.resolve(import.meta.dirname, '..'), read = f => JSON.parse(fs.readFileSync(path.join(root, 'data/site', f + '.json')));
@@ -10,7 +11,13 @@ const cfg = JSON.parse(fs.readFileSync(path.join(root, 'site.config.json')));
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(path.join(out, 'data'), { recursive: true });
 for (const f of ['site', 'players', 'duels', 'matches']) fs.copyFileSync(path.join(root, 'data/site', f + '.json'), path.join(out, 'data', f + '.json'));
-for (const f of ['app.css', 'views.js', 'client.js']) fs.copyFileSync(path.join(root, 'web/src', f), path.join(out, f));
+// Browsers keep files for ten minutes, so each version of the code gets its own address and the
+// data says which version it belongs to. A page left open can then tell that it is out of date.
+const src = Object.fromEntries(['app.css', 'views.js', 'client.js'].map(f => [f, fs.readFileSync(path.join(root, 'web/src', f), 'utf8')]));
+const app = createHash('sha1').update(Object.values(src).join()).digest('hex').slice(0, 8);
+src['client.js'] = src['client.js'].replace("'./views.js'", `'./views.js?v=${app}'`);
+for (const [f, text] of Object.entries(src)) fs.writeFileSync(path.join(out, f), text);
+fs.writeFileSync(path.join(out, 'data/site.json'), JSON.stringify({ ...read('site'), app }));
 if (fs.existsSync(path.join(root, 'photos'))) fs.cpSync(path.join(root, 'photos'), path.join(out, 'photos'), { recursive: true });
 
 const d = V.prepare(read('site'), read('players'), read('duels'), read('matches'));
@@ -21,7 +28,7 @@ if (!preview) V.setLink((k, s) => k === 'home' ? base : `${base}${{ player: 'pla
 
 const fonts = 'https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap';
 const page = (title, about, on, body, url = '') => `<!DOCTYPE html>
-<html lang="en"${preview ? '' : ` data-base="${base}"`}>
+<html lang="en"${preview ? '' : ` data-base="${base}" data-app="${app}"`}>
 <head>
 <meta charset="utf-8">
 <title>${V.e(title)}</title>
@@ -30,14 +37,14 @@ ${preview ? `<meta name="description" content="${V.e(about)}">` : `<meta name="d
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="${fonts}">
-<link rel="stylesheet" href="${base}app.css">
+<link rel="stylesheet" href="${base}app.css?v=${app}">
 </head>
 <body>
 ${V.top(on, d.meta.sample)}
 <main>${body}</main>
 <div id="foot">${V.foot(d)}</div>
 <p id="note" role="status" hidden></p>
-<script type="module" src="${base}client.js"></script>
+<script type="module" src="${base}client.js?v=${app}"></script>
 </body>
 </html>
 `;

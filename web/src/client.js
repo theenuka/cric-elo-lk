@@ -6,10 +6,10 @@ const root = base || '', DIR = { player: 'players', club: 'clubs', match: 'resul
 if (base) V.setLink((k, s) => k === 'home' ? base : `${base}${DIR[k] || k}/${s ? s + '/' : ''}`);
 
 V.setAssets(root);
-const get = (f, opt) => fetch(`${root}data/${f}.json`, opt).then(r => { if (!r.ok) throw new Error(f); return r.json(); });
+const get = (f, v, opt) => fetch(`${root}data/${f}.json${v ? `?v=${encodeURIComponent(v)}` : ''}`, opt).then(r => { if (!r.ok) throw new Error(f); return r.json(); });
 const store = { get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } } };
 
-let d, S = { fmt: 't20', kind: 'bat', club: '', n: 50, ...store.get('rankings') }, P = null, C = null, H = 't20', B = { over: 17, w: 4, hit: '6' };
+let d, S = { fmt: 't20', kind: 'bat', club: '', n: 50, ...store.get('rankings') }, P = null, C = null, H = 't20', R = { fmt: '', n: 36 }, B = { over: 17, w: 4, hit: '6' };
 if (!V.FMT[S.fmt] || !V.KIND[S.kind]) S = { fmt: 't20', kind: 'bat', club: '', n: 50 };
 
 const where = () => {
@@ -28,7 +28,7 @@ function draw(first, keep) {
   else if (c) { html = V.club(d, c); on = 'clubs'; title = c.name; }
   else if (m) { html = V.match(d, m); on = 'results'; title = m.t.map(t => d.meta.teams[t]).join(' v '); }
   else if (k === 'rankings') { if (!keep) { S.n = 50; S.sort = ''; } html = V.rankings(d, S); title = 'Player rankings'; }
-  else if (k === 'results') { html = V.results(d); title = 'Results'; }
+  else if (k === 'results') { if (!keep) R = { fmt: '', n: 36 }; html = V.results(d, R); title = 'Results'; }
   else if (k === 'clubs') { html = V.clubs(d); title = 'Clubs'; }
   else if (k === 'how') { html = V.how(d); title = 'Methodology'; }
   else if (k === 'compare') {
@@ -60,10 +60,12 @@ main.addEventListener('click', ev => {
   const b = ev.target.closest('button');
   if (!b) return;
   if (b.id === 'more') { S.n += 50; return ranks(); }
+  if (b.id === 'older') { R.n += 36; $('#results').innerHTML = V.resultList(d, R); return; }
   if (b.dataset.sort) { S.sort = b.dataset.sort === 'Rating' ? '' : b.dataset.sort; ranks(); return main.querySelector(`[data-sort="${b.dataset.sort}"]`)?.focus(); }
   const g = b.closest('.tabs'), { fmt, kind, home } = b.dataset;
   if (!g) return;
-  if (home) { H = home; press(g, b); $('#tops').innerHTML = V.tops(d, H); $('#cover').textContent = V.cover(d, H); }
+  if ('res' in b.dataset) { R = { fmt: b.dataset.res, n: 36 }; press(g, b); $('#results').innerHTML = V.resultList(d, R); }
+  else if (home) { H = home; press(g, b); $('#tops').innerHTML = V.tops(d, H); $('#cover').textContent = V.cover(d, H); }
   else if ($('#ranks')) { S = { ...S, ...(fmt && { fmt }), ...(kind && { kind }), n: 50, sort: '' }; press(g, b); ranks(); }
   else if ($('#pbody')) {
     const f = fmt || P.fmt, k = kind || P.kind, y = scrollY;
@@ -129,15 +131,27 @@ function ago() {
   t.title = new Date(t.dateTime).toLocaleString();
   t.textContent = m < 2 ? 'Updated just now' : m < 60 ? say(m, 'minute') : m < 2880 ? say(Math.round(m / 60), 'hour') : say(Math.round(m / 1440), 'day');
 }
+// The newest summary, then the big files that go with it. Their address changes with every update,
+// so the browser never pairs new numbers with old ones.
+const newest = () => get('site', '', { cache: 'no-cache' });
+const rest = s => Promise.all(['players', 'duels', 'matches'].map(f => get(f, s.meta.built))).then(a => V.prepare(s, ...a));
+// The site itself has changed since this page was loaded: fetch the page again, once.
+const stale = s => {
+  const app = document.documentElement.dataset.app;
+  let tried; try { tried = sessionStorage.getItem('app'); sessionStorage.setItem('app', s.app); } catch { return false; }
+  if (!app || !s.app || s.app === app || tried === s.app) return false;
+  fetch(location.href, { cache: 'reload' }).then(() => location.reload());
+  return true;
+};
 let busy = false, looked = Date.now();
 async function refresh() {
   if (!d || busy || document.hidden) return;
   busy = true; looked = Date.now();
   try {
-    const s = await get('site', { cache: 'no-store' });
+    const s = await newest();
     const typing = document.activeElement?.matches('input,select') && document.activeElement.value;
-    if (s.meta.built !== d.meta.built && !typing) {
-      const fresh = V.prepare(s, ...await Promise.all(['players', 'duels', 'matches'].map(f => get(f, { cache: 'no-store' })))), y = scrollY;
+    if (!typing && !stale(s) && s.meta.built !== d.meta.built) {
+      const fresh = await rest(s), y = scrollY;
       // The files are published one after another; wait for the next look if they do not belong together.
       if (fresh.matches[0]?.d === s.meta.last) {
         d = fresh; draw(true, true); scrollTo(0, y);
@@ -154,8 +168,8 @@ document.addEventListener('visibilitychange', () => { if (Date.now() - looked > 
 let lastW = innerWidth;
 addEventListener('resize', () => { if (innerWidth !== lastW) { lastW = innerWidth; size(); } });
 
-Promise.all(['site', 'players', 'duels', 'matches'].map(f => get(f))).then(a => {
-  d = V.prepare(...a);
+newest().then(s => stale(s) ? new Promise(() => {}) : rest(s)).then(a => {
+  d = a;
   if (!base) addEventListener('hashchange', () => draw());
   draw(true);
 }).catch(err => { console.error('Ratings data did not load', err); if (!base) main.innerHTML = '<div class="wrap"><div class="title"><h1>Ratings could not be loaded</h1><p>Check your connection and reload the page.</p></div></div>'; });

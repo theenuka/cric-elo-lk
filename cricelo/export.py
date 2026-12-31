@@ -202,7 +202,7 @@ def build(ratings, names, clubs, photos, sample, out, people=None, newer=()):
         past = [(m.date, m.winner) for m in every if n in m.teams and m.date > year_ago]
         past += [(m["to"], m.get("won")) for m in newer if n in m["t"] and m["i"]]
         res = ["W" if w == n else "L" if w else "D" for _, w in sorted(past, key=lambda x: x[0])]
-        C.append(dict(name=n, w=res.count("W"), l=res.count("L"), d=res.count("D"), last=res[-5:], slug=slugify(n), short=c.get("short") or short_name(n, {x["short"] for x in C}),
+        C.append(dict(name=n, w=res.count("W"), l=res.count("L"), d=res.count("D"), last=res[-5:], slug=slugify(n), nick=c.get("nick", n), short=c.get("short") or short_name(n, {x["short"] for x in C}),
                       main=c.get("main", PALETTE[i % len(PALETTE)]), trim=c.get("trim", "#FFFFFF")))
     # League teams get a tag too, newest first so current sides keep the natural letters.
     seen = {t: m.date for r in ratings.values() for m in r.matches if m.event == LPL for t in m.teams}
@@ -227,6 +227,7 @@ def build(ratings, names, clubs, photos, sample, out, people=None, newer=()):
     movers.sort(key=lambda m: -m["mv"])
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
+    meta["nick"] = [clubs.get(t, {}).get("nick", t) for t in teams]
     line = lambda xs: "[\n" + ",\n".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in xs) + "\n]\n"
     (out / "players.json").write_text(line(sorted(P.values(), key=lambda p: p["slug"])))
     (out / "matches.json").write_text(line(cards))
