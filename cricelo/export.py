@@ -6,6 +6,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from . import results as R
 from .config import FIELD_MIN, FORMATS, LPL, WICKET_SHARE
 
 # Plain tags to tell clubs apart in a table. Real club colours go in clubs.json.
@@ -59,7 +60,14 @@ def key_innings(kind, rows, up):
     return f"{figures(kind, r)} v {next(t for t in r['m'].teams if t != r['team'])}"
 
 
-def scorecards(ratings, team_no, keep=45):
+def locals_(matches, people):
+    """Who the site is about: anyone who has played for a Sri Lankan club, plus the Sri Lankans in
+    people.json who have only been seen in the LPL. Overseas LPL players still count as opponents."""
+    club = {p for m in matches if m.event != LPL for ps in m.squads.values() for p in ps}
+    return {p for p in club if not people.get(p, {}).get("overseas")} | {p for p, x in people.items() if x.get("local")}
+
+
+def scorecards(ratings, team_no, names, show, keep=60):
     """The most recent matches with every player's rating after it."""
     all_m = sorted((m for r in ratings.values() for m in r.matches), key=lambda m: (m.date, m.id))[-keep:]
     out = []
@@ -74,21 +82,25 @@ def scorecards(ratings, team_no, keep=45):
                 for i, x in enumerate(h):
                     if x[2]["m"] is m:
                         seq[(ln_kind, pid, x[2]["inn"])] = (round(x[1]), round(x[1] - (h[i - 1][1] if i else 0)))
-        played = sorted({b.inn for b in m.balls})
-        for (team, runs, wkts, balls), i in zip(m.scores, played):
+        for team, runs, wkts, balls, i, dec in m.scores:
+            if not balls and not runs:
+                continue            # forfeited
             bat = sorted((r for r in rows if r["kind"] == "bat" and r["inn"] == i), key=lambda r: m.order.get((i, r["pid"]), 99))
             bowl = [r for r in rows if r["kind"] == "bowl" and r["inn"] == i]
-            inns.append(dict(t=team_no(team), r=runs, w=wkts, b=balls,
+            inns.append(dict(t=team_no(team), r=runs, w=wkts, b=balls, **(dict(dec=1) if dec else {}),
                              bat=[[r["pid"], r["runs"], r["balls"], r["f4"], r["f6"], int(r["out"]), *seq[("bat", r["pid"], i)]] for r in bat],
                              bowl=[[r["pid"], r["balls"], r["runs"], r["wkts"], *seq[("bowl", r["pid"], i)]] for r in bowl]))
-        out.append(dict(id=slugify(m.id), d=m.date, f=m.fmt, e=m.event, v=m.venue, t=[team_no(t) for t in m.teams],
+        guests = {r[0]: names[r[0]] for x in inns for k in ("bat", "bowl") for r in x[k] if r[0] not in show}
+        out.append(dict(id=slugify(m.id), n=guests, d=m.date, f=m.fmt, e=m.event, v=m.venue, t=[team_no(t) for t in m.teams],
                         won=team_no(m.winner) if m.winner else None, res=m.result, i=inns))
     return out
 
 
-def build(ratings, names, clubs, photos, sample, out, known=None):
-    known = known or {}      # the names people use, where the scorecard has only initials
-    last = max(r.matches[-1].date for r in ratings.values())
+def build(ratings, names, clubs, photos, sample, out, people=None, newer=()):
+    people = people or {}
+    every = [m for r in ratings.values() for m in r.matches]
+    show = locals_(every, people)
+    last = max(m.date for m in every)
     since = (date.fromisoformat(last) - timedelta(days=6)).isoformat()
     P, club_of, lpl_of = {}, {}, {}
     for rt in ratings.values():
@@ -98,11 +110,14 @@ def build(ratings, names, clubs, photos, sample, out, known=None):
                 for p in ps:
                     if seen_in.get(p, ("",))[0] <= m.date:
                         seen_in[p] = (m.date, t)
+    for pid, x in people.items():       # moves we know of before the first match for the new club
+        if x.get("club") and club_of.get(pid, ("",))[0] < x["club"][1]:
+            club_of[pid] = (x["club"][1], x["club"][0])
     used = {}
 
     def rec(pid):
         if pid not in P:
-            full = known.get(pid, names[pid])
+            full = people.get(pid, {}).get("name", names[pid])
             s = slugify(full)
             used[s] = used.get(s, 0) + 1
             if used[s] > 1:
@@ -137,10 +152,10 @@ def build(ratings, names, clubs, photos, sample, out, known=None):
                 a[0] += b.charged; a[1] += b.legal; a[2] += b.bowler_wkt
                 d = duel[(b.batter, b.bowler)]
                 d[0] += b.faced; d[1] += b.runs; d[2] += b.bowler_wkt
-        h2h += [[fmt, a, b, *v] for (a, b), v in duel.items() if v[0] >= 12]
+        h2h += [[fmt, a, b, *v] for (a, b), v in duel.items() if v[0] >= 12 and a in show and b in show]
         for kind in ("bat", "bowl", "field"):
             need = rt.need(kind)
-            tab = rt.lines[kind]
+            tab = {p: ln for p, ln in rt.lines[kind].items() if p in show}
             now = {p: rt.now(kind, p) for p in tab}
             ok = [p for p in tab if rt.ranked(kind, p, last) and now[p] >= 50]
             then = {p: rt.at(kind, p, since) for p in tab}
@@ -182,9 +197,9 @@ def build(ratings, names, clubs, photos, sample, out, known=None):
     year_ago = (date.fromisoformat(last) - timedelta(days=365)).isoformat()
     for i, n in enumerate(used_clubs):
         c = clubs.get(n, {})
-        past = [m for r in ratings.values() for m in r.matches if n in m.teams and m.date > year_ago]
-        past.sort(key=lambda m: m.date)
-        res = ["W" if m.winner == n else "L" if m.winner else "D" for m in past]
+        past = [(m.date, m.winner) for m in every if n in m.teams and m.date > year_ago]
+        past += [(m["to"], m.get("won")) for m in newer if n in m["t"] and m["i"]]
+        res = ["W" if w == n else "L" if w else "D" for _, w in sorted(past, key=lambda x: x[0])]
         C.append(dict(name=n, w=res.count("W"), l=res.count("L"), d=res.count("D"), last=res[-5:], slug=slugify(n), short=c.get("short") or short_name(n, {x["short"] for x in C}),
                       main=c.get("main", PALETTE[i % len(PALETTE)]), trim=c.get("trim", "#FFFFFF")))
     # League teams get a tag too, newest first so current sides keep the natural letters.
@@ -197,13 +212,16 @@ def build(ratings, names, clubs, photos, sample, out, known=None):
     ball = dict(price=[[round(WICKET_SHARE * float(rt.ctx.togo[w][20 - o] - rt.ctx.togo[w + 1][20 - o]), 2) for o in range(20)]
                        for w in range(10)], bat=[list(map(float, rt.ctx.exp_bat[i])) for i in range(3)],
                 bowl=[list(map(float, rt.ctx.exp_bowl[i])) for i in range(3)]) if rt.fmt == "t20" else None
-    cards = scorecards(ratings, team_no)
-    sig = hashlib.sha1(" ".join(sorted(f"{m.id}:{len(m.balls)}:{m.scores}" for r in ratings.values() for m in r.matches)).encode()).hexdigest()[:12]
-    meta = dict(sample=sample, sig=sig, built=datetime.now(timezone.utc).isoformat(timespec="seconds"), teams=teams, last=last, since=since,
+    cards = scorecards(ratings, team_no, names, show)
+    queue = [dict(d=m["d"], to=m["to"], f=m["f"], e=m["e"], v=m.get("v", ""), t=[team_no(t) for t in m["t"]], won=team_no(m["won"]) if m.get("won") else None,
+                  res=R.line(m), src=m["src"], i=[dict(t=team_no(m["t"][k]), r=r, w=w, **(dict(dec=1) if dec else {})) for k, (r, w, dec) in ((k, R.side(s)) for k, s in m["i"])])
+             for m in newer]
+    sig = hashlib.sha1((" ".join(sorted(f"{m.id}:{len(m.balls)}:{m.scores}" for m in every)) + json.dumps(queue)).encode()).hexdigest()[:12]
+    meta = dict(sample=sample, sig=sig, built=datetime.now(timezone.utc).isoformat(timespec="seconds"), teams=teams, last=last, since=since, upto={f: r.day for f, r in ratings.items()},
                 matches={f: len(r.matches) for f, r in ratings.items()},
                 events=sorted({m.event for r in ratings.values() for m in r.matches}),
                 balls=sum(len(m.balls) for r in ratings.values() for m in r.matches),
-                need=dict(play=FORMATS["t20"]["min_innings"], field=FIELD_MIN), ball=ball)
+                need=dict(play=FORMATS["t20"]["min_innings"], field=FIELD_MIN), half=FORMATS["t20"]["half_life"], ball=ball)
     movers.sort(key=lambda m: -m["mv"])
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -211,5 +229,5 @@ def build(ratings, names, clubs, photos, sample, out, known=None):
     (out / "players.json").write_text(line(sorted(P.values(), key=lambda p: p["slug"])))
     (out / "matches.json").write_text(line(cards))
     (out / "duels.json").write_text(line(h2h))
-    (out / "site.json").write_text(json.dumps(dict(meta=meta, clubs=C, league=L, movers=movers), ensure_ascii=False, indent=0))
+    (out / "site.json").write_text(json.dumps(dict(meta=meta, clubs=C, league=L, movers=movers, waiting=queue), ensure_ascii=False, indent=0))
     return P, meta, movers

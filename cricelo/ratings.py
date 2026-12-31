@@ -5,24 +5,26 @@ from datetime import date
 
 import numpy as np
 
-from .config import FIELD_MIN, FIELD_PRIOR, FIELD_SHARE, FORMATS, TOP_ANCHOR, WIN_BONUS
+from .config import FIELD_MIN, FIELD_PRIOR, FIELD_SHARE, FORMATS, TOP_ANCHOR, WIN_BONUS, WIN_SHARE
 from .context import Context
 
 
 class Line:
     """One player, one format, one discipline."""
-    __slots__ = ("num", "den", "inns", "last", "absent", "hist", "sk_num", "sk_den")
+    __slots__ = ("num", "den", "tot", "inns", "last", "hist", "sk_num", "sk_den")
 
     def __init__(self):
-        self.num = self.den = self.sk_num = self.sk_den = 0.0
-        self.inns, self.last, self.absent, self.hist = 0, None, 1.0, []
+        self.num = self.den = self.tot = self.sk_num = self.sk_den = 0.0
+        self.inns, self.last, self.hist = 0, None, []
 
 
 class Ratings:
-    def __init__(self, matches, fmt, scale=None):
+    def __init__(self, matches, fmt, scale=None, local=None, ctx=None):
+        self.local = local      # players the scale is set by; everyone when None
         self.fmt, self.cfg = fmt, FORMATS[fmt]
         self.matches = [m for m in matches if m.fmt == fmt]
-        self.ctx = Context(self.matches, fmt)
+        self.day = self.matches[-1].date
+        self.ctx = ctx or Context(self.matches, fmt)
         self.lines = {"bat": defaultdict(Line), "bowl": defaultdict(Line), "field": defaultdict(Line)}
         self._keepers()
         self.perf = []          # one row per innings, for stats, stories and the backtest
@@ -62,10 +64,27 @@ class Ratings:
                 x["st" if b.kind == "stumped" else "ro" if b.kind == "run out" else "ct"] += 1
         return out
 
-    def form(self, ln, kind="bat"):
+    def fade(self, last, day):
+        """What is left of an innings after this long. Domestic players get few games a year, so
+        counting innings alone would keep a good season from years ago alive for too long."""
+        half = self.cfg.get("half_life")
+        if not half or not last:
+            return 1.0
+        return 0.5 ** (max(0, (date.fromisoformat(day) - date.fromisoformat(last)).days) / half)
+
+    def _form(self, kind, num, den, tot, n):
+        """Recent innings count most, but the whole career always has a say, so a player who has
+        been away keeps his standing and one bad month does not wipe out five good years."""
         if kind == "field":     # pulled towards an average fielder; half of average is zero
-            return (ln.num + FIELD_PRIOR * self.field_mean) / (ln.den + FIELD_PRIOR) - self.field_mean / 2
-        return ln.num / (ln.den + self.cfg["prior"])
+            return (num + FIELD_PRIOR * self.field_mean) / (den + FIELD_PRIOR) - self.field_mean / 2
+        whole, k = tot / (n + self.cfg["prior"]), self.cfg["career"]
+        recent = num / (den + self.cfg["prior"] / 3)
+        w = den / (den + k) if den else 0.0
+        return w * recent + (1 - w) * whole
+
+    def form(self, ln, kind="bat", day=None):
+        f = self.fade(ln.last, day) if day else 1.0
+        return self._form(kind, ln.num * f, ln.den * f, ln.tot, ln.inns)
 
     def skill(self, ln):
         return ln.sk_num / (ln.sk_den + self.cfg["skill_balls"])
@@ -81,14 +100,18 @@ class Ratings:
             team_of = {p: t for t, ps in m.squads.items() for p in ps}
             sb = {p: self.skill(bat[p]) for p in team_of}      # frozen before the match
             sw = {p: self.skill(bowl[p]) for p in team_of}
-            B = defaultdict(lambda: dict(v=0.0, raw=0.0, balls=0, runs=0, out=False, f4=0, f6=0))
-            W = defaultdict(lambda: dict(v=0.0, raw=0.0, balls=0, runs=0, wkts=0))
-            for b in m.balls:
+            B = defaultdict(lambda: dict(v=0.0, raw=0.0, swing=0.0, balls=0, runs=0, out=False, f4=0, f6=0))
+            W = defaultdict(lambda: dict(v=0.0, raw=0.0, swing=0.0, balls=0, runs=0, wkts=0))
+            effect, a = ctx.impact.get(m.id), self.cfg.get("impact", 0)
+            for n, b in enumerate(m.balls):
+                # A run-out at the other end is not the striker's or the bowler's doing.
+                swing = effect[n] if effect is not None and a and (b.out is None or b.out == b.batter) else None
                 if b.faced:
                     x = B[(b.inn, b.batter)]
                     raw = ctx.value_bat(b) - c
                     x["raw"] += raw + ctx.rep_bat
-                    x["v"] += raw + sw.get(b.bowler, 0) + lvl + ctx.rep_bat
+                    x["v"] += (raw if swing is None else (1 - a) * raw + a * swing) + sw.get(b.bowler, 0) + lvl + ctx.rep_bat
+                    x["swing"] += swing or 0
                     x["balls"] += 1
                     x["runs"] += b.runs
                     x["f4"] += b.runs == 4
@@ -102,85 +125,90 @@ class Ratings:
                 x = W[(b.inn, b.bowler)]
                 raw = ctx.value_bowl(b) + c
                 x["raw"] += raw + ctx.rep_bowl
-                x["v"] += raw + sb.get(b.batter, 0) + lvl + ctx.rep_bowl
+                x["v"] += (raw if swing is None else (1 - a) * raw - a * swing) + sb.get(b.batter, 0) + lvl + ctx.rep_bowl
+                x["swing"] -= swing or 0
                 x["balls"] += b.legal
                 x["runs"] += b.charged
                 x["wkts"] += b.bowler_wkt
+            mine, side = defaultdict(float), defaultdict(float)      # good work, by player and by team
+            for D in (B, W):
+                for (_, pid), x in D.items():
+                    if x["v"] > 0:
+                        mine[pid] += x["v"]
+                        side[team_of.get(pid)] += x["v"]
             for kind, D, table in (("bat", B, bat), ("bowl", W, bowl)):
                 for (inn, pid), x in D.items():
                     ln, team = table[pid], team_of.get(pid)
                     won = m.winner is not None and team == m.winner
-                    v = x["v"] * (1 + WIN_BONUS) if won and x["v"] > 0 else x["v"]
+                    v = x["v"]
+                    if won and v > 0:       # the bigger your part in the win, the bigger the bonus
+                        v *= 1 + WIN_BONUS * min(1.0, mine[pid] / side[team] / WIN_SHARE)
                     top = self.cfg["cap"][kind == "bowl"]
                     v = top * float(np.tanh(v / top))
+                    f = self.fade(ln.last, m.date)
+                    ln.num, ln.den = ln.num * f, ln.den * f
                     row = dict(kind=kind, pid=pid, m=m, inn=inn, team=team, won=won,
                                before=self.form(ln), n=ln.inns, **x)
                     d = self.cfg["decay"]
                     ln.num, ln.den = ln.num * d + v, ln.den * d + 1
-                    ln.absent = 1 - (1 - ln.absent) * d ** 2
+                    ln.tot += v
                     ln.inns += 1
                     ln.last = m.date
                     k = 0.998 ** x["balls"]
                     rep = ctx.rep_bat if kind == "bat" else ctx.rep_bowl
                     ln.sk_num = ln.sk_num * k + x["v"] - rep * x["balls"]
                     ln.sk_den = ln.sk_den * k + x["balls"]
-                    row["form"], row["inns"], row["absent"] = self.form(ln), ln.inns, ln.absent
+                    row["form"], row["inns"], row["state"] = self.form(ln), ln.inns, (ln.num, ln.den, ln.tot, ln.inns)
                     self.perf.append(row)
             tab = self.lines["field"]
             for (pid, inn), x in self._field(m).items():
                 ln, d = tab[pid], self.cfg["decay"]
                 top = 3 * self.field_mean        # three catches count for more than one, but not three times
                 x["v"] = top * float(np.tanh(x["v"] * (self.keeper_scale if pid in self.keepers else 1) / top))
+                f = self.fade(ln.last, m.date)
+                ln.num, ln.den = ln.num * f, ln.den * f
                 row = dict(kind="field", pid=pid, m=m, inn=inn, team=team_of.get(pid), won=False,
                            before=self.form(ln, "field"), n=ln.inns, **x)
-                ln.num, ln.den, ln.absent = ln.num * d + x["v"], ln.den * d + 1, 1 - (1 - ln.absent) * d ** 2
+                ln.num, ln.den, ln.tot = ln.num * d + x["v"], ln.den * d + 1, ln.tot + x["v"]
                 ln.inns, ln.last = ln.inns + 1, m.date
-                row["form"], row["inns"], row["absent"] = self.form(ln, "field"), ln.inns, ln.absent
+                row["form"], row["inns"], row["state"] = self.form(ln, "field"), ln.inns, (ln.num, ln.den, ln.tot, ln.inns)
                 self.perf.append(row)
-            self._missed(m)
 
     def need(self, kind):
         return FIELD_MIN if kind == "field" else self.cfg["min_innings"]
 
-    def _missed(self, m):
-        """Lose points when your own side plays without you in the same tournament."""
-        if not hasattr(self, "_sides"):
-            self._sides = defaultdict(set)
-        for t in m.teams:
-            key, here = (m.event, m.season, t), set(m.squads.get(t, []))
-            for pid in self._sides[key] - here:
-                for tab in self.lines.values():
-                    if pid in tab:
-                        tab[pid].absent *= 1 - self.cfg["missed"]
-            self._sides[key] |= here
-
     def _calibrate(self):
         out = {}
         for kind, tab in self.lines.items():
-            f = [self.form(ln, kind) for ln in tab.values() if ln.inns >= self.need(kind)]
+            f = [self.form(ln, kind, self.day) for p, ln in tab.items() if ln.inns >= self.need(kind) and (self.local is None or p in self.local)]
             top = np.percentile(f, 99) if f else 10
             out[kind] = float(top / -np.log(1 - TOP_ANCHOR))
         return out
 
-    def points(self, kind, form, n, absent=1.0):
+    def points(self, kind, form, n):
         s = self.scale[kind]
         x = s * 0.15 * np.log1p(np.exp(form / (s * 0.15)))      # soft floor at zero
-        return 1000 * (1 - np.exp(-x / s)) * self.damp(n) * absent
+        return 1000 * (1 - np.exp(-x / s)) * self.damp(n)
 
     def _points(self):
         for r in self.perf:
-            r["pts"] = self.points(r["kind"], r["form"], r["inns"], r["absent"])
+            r["pts"] = self.points(r["kind"], r["form"], r["inns"])
             self.lines[r["kind"]][r["pid"]].hist.append((r["m"].date, r["pts"], r))
 
     def now(self, kind, pid):
         ln = self.lines[kind][pid]
-        return self.points(kind, self.form(ln, kind), ln.inns, ln.absent)
+        return self.points(kind, self.form(ln, kind, self.day), ln.inns)
 
     def at(self, kind, pid, day):
         """Rating at the start of a given day."""
         h = self.lines[kind][pid].hist
         i = bisect_left([x[0] for x in h], day)
-        return h[i - 1][1] if i else 0.0
+        if not i:
+            return 0.0
+        r = h[i - 1][2]
+        f = self.fade(r["m"].date, day)
+        num, den, tot, n = r["state"]
+        return self.points(kind, self._form(kind, num * f, den * f, tot, n), n)
 
     def ranked(self, kind, pid, today):
         ln = self.lines[kind][pid]
