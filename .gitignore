@@ -5,6 +5,7 @@ data/next/
 dist/
 preview/
 build.log
+audit.txt
 issue.md
 
 *.pyc

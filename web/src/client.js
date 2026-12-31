@@ -63,7 +63,7 @@ main.addEventListener('click', ev => {
   if (b.dataset.sort) { S.sort = b.dataset.sort === 'Rating' ? '' : b.dataset.sort; ranks(); return main.querySelector(`[data-sort="${b.dataset.sort}"]`)?.focus(); }
   const g = b.closest('.tabs'), { fmt, kind, home } = b.dataset;
   if (!g) return;
-  if (home) { H = home; press(g, b); $('#tops').innerHTML = V.tops(d, H); }
+  if (home) { H = home; press(g, b); $('#tops').innerHTML = V.tops(d, H); $('#cover').textContent = V.cover(d, H); }
   else if ($('#ranks')) { S = { ...S, ...(fmt && { fmt }), ...(kind && { kind }), n: 50, sort: '' }; press(g, b); ranks(); }
   else if ($('#pbody')) {
     const f = fmt || P.fmt, k = kind || P.kind, y = scrollY;

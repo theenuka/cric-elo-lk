@@ -167,12 +167,14 @@ def build(ratings, names, clubs, photos, sample, out, people=None, newer=()):
                 if kind == "bat" and sum(r["balls"] for r in rs) == 0:
                     continue
                 recent = [r for r in rs if r["m"].date >= since]
+                year = [r for r in rs if r["m"].date > (date.fromisoformat(rt.day) - timedelta(days=365)).isoformat()]
                 h = ln.hist[-(20 if kind == "field" else 30):]
                 top = max(ln.hist, key=lambda x: x[1])
                 years = sorted({r["m"].date[:4] for r in rs}, reverse=True)
                 e = dict(p=round(now[pid]), rk=rank.get(pid), pr=prev.get(pid),
                          mv=round(now[pid] - then[pid]) if recent and pid in prev else 0,
-                         peak=[round(top[1]), top[0]], st=stats(kind, rs),
+                         peak=[round(top[1]), top[0], team_no(next(t for t in top[2]["m"].teams if t != top[2]["team"]))], st=stats(kind, rs),
+                         y1=stats(kind, year) if year else None,
                          yr=[[y, stats(kind, [r for r in rs if r["m"].date[:4] == y])] for y in years],
                          ph=[] if kind == "field" else [phase[(kind, pid)][i] for i in range(4 if fmt == "fc" else 3)],
                          h=[[d, round(v), team_no(next(t for t in r["m"].teams if t != r["team"])), figures(kind, r)] for d, v, r in h])

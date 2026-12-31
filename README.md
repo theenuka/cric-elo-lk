@@ -16,7 +16,8 @@ With real matches:
 
 ```bash
 python -m cricelo fetch       # or: python -m cricelo import lpl_json.zip mct_json.zip mcl_json.zip mlt_json.zip
-python -m cricelo tune        # pick wicket share and decay, then set them in cricelo/config.py
+python -m cricelo audit       # count everything again from the raw files and compare
+python -m cricelo tune        # try settings; they live in cricelo/config.py
 python -m cricelo backtest    # compare the rating with plain averages
 python -m cricelo freeze      # lock the 0-1000 scale so 700 means the same next year
 python -m cricelo build --force
@@ -25,9 +26,12 @@ python -m cricelo build --force
 ## How a rating is made
 
 1. **Ball.** Runs against what that phase normally brings, minus the price of a wicket at that moment. The price comes from a runs-to-come curve fitted on Sri Lankan innings, so losing a wicket in over 2 costs more than in over 19.
-2. **Conditions.** Ground and match scoring level are taken out, then the opponent's own rating is added back.
-3. **Innings.** Balls are added up from a tail-ender's level, which is zero. A good innings in a win counts 10% more. One freak day is capped.
-4. **Rating.** A moving average, older innings fading 3% each, put on the ICC-style 0 to 1000 scale. New players are damped for 14 innings (20 in first class). Missing your club's matches costs 2% (T20), 0.5% (List A) or 1% (first class).
+2. **Match impact.** In T20 and List A, part of the value is how far the ball moved the chance of winning.
+3. **Conditions.** Ground and match scoring level are taken out, then the opponent's own rating is added back.
+4. **Innings.** Balls are added up from a tail-ender's level, which is zero. Good work in a win earns up to 25% more, by the player's share of it. One freak day is capped.
+5. **Rating.** Recent form (an innings loses half its weight in a year) blended with the whole career, on the ICC-style 0 to 1000 scale. New players are damped for 20 innings. Missing matches costs nothing.
+
+Overseas LPL players are not ranked, but they count as opponents. Anyone who has played for a Sri Lankan club is ranked, plus the players marked `local` in `people.json`.
 
 Fielding is rated from dismissals only (catches, stumpings, run-outs), weighted by the price of the wicket, with wicketkeepers measured against wicketkeepers. All-rounder rating is batting x bowling / 1000.
 
@@ -44,6 +48,10 @@ All the numbers are in `cricelo/config.py`.
 
 The first run with real matches also writes `data/scale.json`, which fixes the 0 to 1000 scale. Delete it only if you retune the formula.
 
+### Trying a change
+
+Push to the `lab` branch, or run **Actions > Lab**. It checks the data and tries the formula on the real matches, and never touches the site.
+
 ### Setting it up
 
 1. Push this folder to a public GitHub repository, on `main`.
@@ -54,7 +62,8 @@ For a custom domain, add it under Settings > Pages and point a CNAME record at `
 
 ## Before going public
 
-- `names.json` maps Cricsheet player ids to the names people use (`WIA Fernando` is Avishka Fernando). Players not listed keep their scorecard initials. Search finds both.
+- `people.json` holds facts Cricsheet does not have, by player id: the name people use (`WIA Fernando` is Avishka Fernando), a club move made before the first match for the new club, `local` for Sri Lankans only seen in the LPL, and `overseas` for guests in club cricket.
+- `results.json` lists matches that have been played but whose ball-by-ball data is not out. They show straight away as "Not rated yet" and disappear when the full match arrives. The build stops if the scores do not add up to the stated result.
 - `clubs.json` holds colours for the made-up clubs. Real clubs get plain colour tags until you add them there, using the club name exactly as Cricsheet writes it.
 - Cricsheet data is [ODC-BY 1.0](https://cricsheet.org/licensing/). The credit in the footer has to stay.
 - Photos: see `photos/README.md`.

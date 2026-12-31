@@ -5,7 +5,7 @@ on:
     - cron: "17 */3 * * *"     # every three hours
   push:
     branches: [main]
-    paths-ignore: ["data/**", "**.md"]
+    paths-ignore: ["data/**", "**.md", ".github/workflows/lab.yml"]
   workflow_dispatch:
     inputs:
       force:
@@ -73,7 +73,8 @@ jobs:
         if: steps.pages.outcome == 'success'
         run: |
           node web/build.mjs
-          { echo '```'; python -m cricelo backtest; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          python -m cricelo audit > audit.txt || { cat audit.txt; exit 1; }      # the site must match a separate count
+          { echo '```'; cat audit.txt; python -m cricelo backtest; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
           ORIGIN: ${{ steps.pages.outputs.origin }}

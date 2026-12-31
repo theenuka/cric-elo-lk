@@ -30,8 +30,10 @@ export function prepare(site, players, duels, matches) {
   const by = Object.fromEntries(players.map(p => [p.id, p]));
   const slug = Object.fromEntries(players.map(p => [p.slug, p]));
   const club = Object.fromEntries([...(site.league || []), ...site.clubs].map(c => [c.name, c]));
+  // Played but not rated yet, newest first, in with the matches we have every ball of.
+  const feed = [...(site.waiting || []), ...matches].sort((a, b) => (b.to || b.d).localeCompare(a.to || a.d));
   for (const p of players) p.c = club[p.club] || { name: p.club || 'Unattached', slug: '', short: '', main: '#5b6470' };
-  return { ...site, club, by, slug, players, duels, matches };
+  return { ...site, club, by, slug, players, duels, matches, feed };
 }
 
 // Clubs that have played in the last 12 months.
@@ -86,8 +88,17 @@ function topTen(d, fmt, kind) {
 }
 export const tops = (d, fmt) => ['bat', 'bowl', 'all', 'field'].map(k => topTen(d, fmt, k)).join('');
 
-const score = (d, m, t) => m.i.filter(i => i.t === t).map(i => `${i.r}${i.w === 10 ? '' : `/${i.w}`}`).join(' & ');
-const result = (d, m) => `<a class="res" href="${href('match', m.id)}"><small>${short(m.d)}, ${FMT[m.f]}</small>${m.t.map(t => `<span class="${m.won === t ? 'w' : ''}"><em>${e(d.meta.teams[t])}</em><b>${score(d, m, t)}</b></span>`).join('')}<small>${e(m.res)}</small></a>`;
+const score = (d, m, t) => m.i.filter(i => i.t === t).map(i => `${i.r}${i.w === 10 ? '' : `/${i.w}`}${i.dec ? 'd' : ''}`).join(' & ');
+const when = m => m.to && m.to !== m.d ? `${m.d.slice(5, 7) === m.to.slice(5, 7) ? +m.d.slice(8, 10) : short(m.d)}–${short(m.to)}` : short(m.d);
+const abbr = (d, t) => { const n = d.meta.teams[t]; return d.club[n]?.short || n; };
+const result = (d, m) => { const tag = m.id ? 'a' : 'div';
+  return `<${tag} class="res"${m.id ? ` href="${href('match', m.id)}"` : ''}><small>${when(m)}, ${FMT[m.f]}${m.id ? '' : '<i class="wait">Not rated yet</i>'}</small>${m.t.map(t => `<span class="${m.won === t ? 'w' : ''}"><em>${e(d.meta.teams[t])}</em><b>${score(d, m, t)}</b></span>`).join('')}<small>${e(m.res)}</small></${tag}>`; };
+// The strip of recent scores at the top of the home page.
+const strip = d => `<section class="strip" aria-label="Latest scores" tabindex="0">${d.feed.slice(0, 14).map(m => { const tag = m.id ? 'a' : 'div', by = m.res.replace(/^.* (won by .*)$/, '$1');
+  return `<${tag} class="card"${m.id ? ` href="${href('match', m.id)}"` : ''}><small>${FMT[m.f]}, ${when(m)}</small>${m.t.map(t => `<span class="${m.won === t ? 'w' : ''}"><em>${dot(d.club[d.meta.teams[t]] || { main: '#5b6470' })}${e(abbr(d, t))}</em><b>${score(d, m, t)}</b></span>`).join('')}<small>${m.won == null ? e(m.res) : `${e(abbr(d, m.won))} ${e(by)}`}</small></${tag}>`; }).join('')}<a class="card all" href="${href('results')}">All results</a></section>`;
+// What the ratings in this format include, and what is still to come.
+export const cover = (d, fmt) => { const n = (d.waiting || []).filter(m => m.f === fmt).length;
+  return `${FMT[fmt]} ratings include every match to ${day(d.meta.upto[fmt])}.${n ? ` ${n} later match${n > 1 ? 'es are' : ' is'} waiting for ball-by-ball data.` : ''}`; };
 
 function movers(d) {
   const top = d.movers.filter(m => m.mv > 0 && m.rk <= 50).slice(0, 5), low = d.movers.filter(m => m.mv < 0 && m.pr <= 50).slice(-5).reverse();
@@ -95,19 +106,20 @@ function movers(d) {
   return grid(cols, top, 'mov') + `<h3>Fallers</h3>` + grid(cols, low, 'mov');
 }
 
-export const home = (d, fmt = 't20') => `<div class="wrap"><div class="title"><h1>Sri Lanka domestic player ratings</h1><p>${updated(d)}. Latest match ${day(d.meta.last)}. ${num(Object.values(d.meta.matches).reduce((a, b) => a + b, 0))} matches, ${num(d.meta.balls)} deliveries.</p></div>
-${tabs('home', FMT, fmt, 'Format')}<div class="four" id="tops">${tops(d, fmt)}</div>
+export const home = (d, fmt = 't20') => `<div class="wrap">${strip(d)}<div class="title"><h1>Sri Lanka domestic player ratings</h1><p>${num(Object.values(d.meta.matches).reduce((a, b) => a + b, 0))} matches and ${num(d.meta.balls)} deliveries since 2020. ${updated(d)}.</p></div>
+<div class="bar">${tabs('home', FMT, fmt, 'Format')}<p class="cover" id="cover">${cover(d, fmt)}</p></div><div class="four" id="tops">${tops(d, fmt)}</div>
 <div class="main-side">${panel('Biggest movers', `<h3>Risers</h3>${movers(d)}`, `<span>${short(d.meta.since)} to ${short(d.meta.last)}</span>`)}
-${panel('Latest results', d.matches.slice(0, 6).map(m => result(d, m)).join(''), `<a class="more" href="${href('results')}">All results</a>`, 'results')}</div></div>`;
+${panel('Squad ratings', `<ol class="ten sq">${squads(d).slice(0, 10).map(({ c, v }, i) => `<li><span class="rk">${i + 1}</span><a href="${href('club', c.slug)}">${dot(c)}<span class="fn">${e(c.name)}</span><span class="sn">${e(c.name)}</span></a>${form(c)}<strong>${v}</strong></li>`).join('')}</ol>`, `<a class="more" href="${href('clubs')}">All clubs</a>`)}</div></div>`;
 
 /* ---------- rankings ---------- */
 
 const five = (h, kind) => h.slice(-5).reverse().map(x => kind === 'field' ? (x[3].match(/\d+/g) || []).reduce((s, n) => s + +n, 0) : x[3].replace(/ \(.*/, '')).join(', ');
+const Y = x => x.y1 || {};
 export const COLS = {
-  bat: [['Inns', x => x.st.inn, 'h2'], ['Runs', x => x.st.runs, 'h2'], ['HS', x => parseInt(x.st.hs), 'h1', 'Highest score', x => x.st.hs], ['Avg', x => x.st.outs ? x.st.runs / x.st.outs : 0, '', 'Batting average', x => fix(x.st.runs, x.st.outs)], ['SR', x => x.st.runs / Math.max(x.st.balls, 1), '', 'Strike rate', x => fix(x.st.runs, x.st.balls, 100, 1)], ['50', x => x.st.f50, 'h1'], ['100', x => x.st.f100, 'h1'], ['High', x => x.peak[0], 'h2', 'Career-high rating']],
-  bowl: [['Inns', x => x.st.inn, 'h2'], ['Wkts', x => x.st.wkts, 'h2'], ['Best', x => parseInt(x.st.best), 'h1', 'Best bowling', x => x.st.best], ['Avg', x => -x.st.runs / Math.max(x.st.wkts, .5), '', 'Bowling average', x => fix(x.st.runs, x.st.wkts)], ['Econ', x => -x.st.runs / Math.max(x.st.balls, 1), '', 'Economy rate', x => fix(x.st.runs, x.st.balls, 6)], ['SR', x => -x.st.balls / Math.max(x.st.wkts, .5), 'h1', 'Balls per wicket', x => fix(x.st.balls, x.st.wkts, 1, 1)], ['High', x => x.peak[0], 'h2', 'Career-high rating']],
+  bat: [['Inns', x => Y(x).inn || 0, 'h2 yr', 'Innings, last 12 months'], ['Runs', x => Y(x).runs || 0, 'h2 yr', 'Runs, last 12 months', x => num(Y(x).runs || 0)], ['SR', x => Y(x).balls ? Y(x).runs / Y(x).balls : 0, 'h2 yr', 'Strike rate, last 12 months', x => fix(Y(x).runs, Y(x).balls, 100, 1)]],
+  bowl: [['Inns', x => Y(x).inn || 0, 'h2 yr', 'Innings, last 12 months'], ['Wkts', x => Y(x).wkts || 0, 'h2 yr', 'Wickets, last 12 months'], ['Econ', x => Y(x).balls ? -Y(x).runs / Y(x).balls : -99, 'h2 yr', 'Economy rate, last 12 months', x => fix(Y(x).runs, Y(x).balls, 6)]],
   all: [['Batting', (x, f) => f.bat.p], ['Bowling', (x, f) => f.bowl.p]],
-  field: [['Inns', x => x.st.inn, 'h2', 'Innings in the field'], ['Ct', x => x.st.ct, '', 'Catches'], ['St', x => x.st.st, 'h2', 'Stumpings'], ['RO', x => x.st.ro, 'h2', 'Run-outs'], ['Per inns', x => (x.st.ct + x.st.st + x.st.ro) / x.st.inn, '', 'Dismissals per innings', x => fix(x.st.ct + x.st.st + x.st.ro, x.st.inn)], ['High', x => x.peak[0], 'h1', 'Career-high rating']],
+  field: [['Ct', x => Y(x).ct || 0, 'h2 yr', 'Catches, last 12 months'], ['St', x => Y(x).st || 0, 'h2 yr', 'Stumpings, last 12 months'], ['RO', x => Y(x).ro || 0, 'h2 yr', 'Run-outs, last 12 months']],
 };
 
 export function table(d, s) {
@@ -115,9 +127,10 @@ export function table(d, s) {
   let rows = list(d, s.fmt, s.kind, s.club);
   if (!rows.length) return '<p class="empty">No ranked players from this club in this format.</p>';
   if (sort) rows = [...rows].sort((a, b) => val(b, sort) - val(a, sort));
-  const shown = rows.slice(0, s.n || 50), th = (k, t, c = '', title = '') => `<th scope="col" class="${c}"${title ? ` title="${title}"` : ''}${(s.sort || 'Rating') === k ? ' aria-sort="descending"' : ''}><button type="button" data-sort="${k}">${t}</button></th>`;
-  return `<div class="scroll"><table class="rank"><thead><tr><th scope="col">#</th>${s.kind === 'all' ? '' : '<th scope="col"><span class="vh">Movement</span></th>'}<th scope="col" class="l">Player</th>${cols.map(c => th(c[0], c[0], c[2], c[3])).join('')}${s.kind === 'all' ? '' : '<th scope="col" class="h1 l">Last five</th>'}${th('Rating', 'Rating')}</tr></thead><tbody>${shown.map(p => { const x = p.f[s.fmt][s.kind];
-    return `<tr><td class="rk">${x.rk}</td>${s.kind === 'all' ? '' : `<td class="mvc">${shift(x)}</td>`}<td class="l">${player_(p)}</td>${cols.map(c => `<td class="${c[2] || ''}">${c[4] ? c[4](x) : val(p, c)}</td>`).join('')}${s.kind === 'all' ? '' : `<td class="h1 l five">${five(x.h, s.kind)}</td>`}<td class="rt">${x.p}</td></tr>`; }).join('')}</tbody></table></div>${rows.length > shown.length ? `<p class="foot"><button type="button" class="btn" id="more">Show ${Math.min(50, rows.length - shown.length)} more</button></p>` : ''}`;
+  if (s.sort === 'Best') rows = [...rows].sort((a, b) => b.f[s.fmt][s.kind].peak[0] - a.f[s.fmt][s.kind].peak[0]);
+  const all = s.kind === 'all', shown = rows.slice(0, s.n || 50), th = (k, t, c = '', title = '') => `<th scope="col" class="${c}"${title ? ` title="${title}"` : ''}${(s.sort || 'Rating') === k ? ' aria-sort="descending"' : ''}><button type="button" data-sort="${k}">${t}</button></th>`;
+  return `<p class="cover in">${cover(d, s.fmt)}</p><div class="scroll"><table class="rank${all ? '' : ' icc'}"><thead>${all ? '' : `<tr class="over"><th colspan="4" class="o1"></th><th colspan="${cols.length}" class="h2 yr">Last 12 months</th><th colspan="2"></th></tr>`}<tr><th scope="col">Pos</th>${all ? '' : '<th scope="col"><span class="vh">Movement</span></th>'}<th scope="col" class="l">Player</th>${all ? '' : `<th scope="col" class="l fv">Last five</th>`}${cols.map(c => th(c[0], c[0], c[2], c[3])).join('')}${th('Rating', 'Rating')}${all ? '' : th('Best', 'Career best', 'h1')}</tr></thead><tbody>${shown.map(p => { const x = p.f[s.fmt][s.kind];
+    return `<tr><td class="rk">${x.rk}</td>${all ? '' : `<td class="mvc">${shift(x)}</td>`}<td class="l">${player_(p)}</td>${all ? '' : `<td class="l five fv">${five(x.h, s.kind)}</td>`}${cols.map(c => `<td class="${c[2] || ''}">${c[4] ? c[4](x) : val(p, c)}</td>`).join('')}<td class="rt">${x.p}</td>${all ? '' : `<td class="h1 pk"><b>${x.peak[0]}</b> <small>v ${e(abbr(d, x.peak[2]))}, ${mon(x.peak[1])} ${x.peak[1].slice(0, 4)}</small></td>`}</tr>`; }).join('')}</tbody></table></div>${rows.length > shown.length ? `<p class="foot"><button type="button" class="btn" id="more">Show ${Math.min(50, rows.length - shown.length)} more</button></p>` : ''}`;
 }
 
 export const rankings = (d, s = { fmt: 't20', kind: 'bat', club: '', n: 50 }) => `<div class="wrap"><div class="title"><h1>Player rankings</h1><p>${updated(d)}. Minimum ${d.meta.need.play} innings (${d.meta.need.field} in the field) and an appearance in the last 12 months, or 15 for first-class.</p></div>
@@ -190,13 +203,13 @@ export function compare(d, a, b, fmt = 't20', w) {
 
 /* ---------- results ---------- */
 
-export const results = d => `<div class="wrap"><div class="title"><h1>Results</h1><p>Last ${d.matches.length} matches. Open a match for the scorecard and rating changes.</p></div><section class="panel results list">${d.matches.map(m => result(d, m)).join('')}</section><section class="panel wide">${grid([['Date', m => day(m.d), 'l nw'], ['Format', m => FMT[m.f], 'l h2'], ['Match', m => `<a href="${href('match', m.id)}">${m.t.map(t => e(d.meta.teams[t])).join(' v ')}</a>`, 'l'], ['Scores', m => m.t.map(t => score(d, m, t)).join(', '), 'l h1'], ['Result', m => e(m.res), 'l'], ['Venue', m => e(m.v), 'l h1']], d.matches)}</section></div>`;
+export const results = d => `<div class="wrap"><div class="title"><h1>Results</h1><p>Last ${d.feed.length} matches. Open a rated match for its scorecard and rating changes. ${(d.waiting || []).length ? 'Matches marked “Not rated yet” are waiting for ball-by-ball data.' : ''}</p></div><section class="panel results list">${d.feed.map(m => result(d, m)).join('')}</section><section class="panel wide">${grid([['Date', m => `${when(m)} ${(m.to || m.d).slice(0, 4)}`, 'l nw'], ['Format', m => FMT[m.f], 'l h2'], ['Match', m => { const t = m.t.map(t => e(d.meta.teams[t])).join(' v '); return m.id ? `<a href="${href('match', m.id)}">${t}</a>` : `${t}<i class="wait">Not rated yet</i>`; }, 'l'], ['Scores', m => m.t.map(t => score(d, m, t)).filter(Boolean).join(', '), 'l h1'], ['Result', m => e(m.res), 'l'], ['Venue', m => e(m.v), 'l h1']], d.feed)}</section></div>`;
 
 export function match(d, m) {
-  const who = r => d.by[r[0]] ? name(d.by[r[0]]) : e(r[0]), T = i => e(d.meta.teams[i]), nth = {};
+  const who = r => d.by[r[0]] ? name(d.by[r[0]]) : e(m.n?.[r[0]] || r[0]), T = i => e(d.meta.teams[i]), nth = {};
   return `<div class="wrap"><div class="title"><p><a href="${href('results')}">Results</a></p><h1>${T(m.t[0])} v ${T(m.t[1])}</h1><p>${FMT[m.f]}, ${e(m.v)}, ${day(m.d)}</p></div>
 <section class="panel mt">${m.t.map(t => `<p class="${m.won === t ? 'w' : ''}"><span>${T(t)}</span><b>${score(d, m, t)}</b></p>`).join('')}<p class="rs">${e(m.res)}</p></section>
-${m.i.map(i => { nth[i.t] = (nth[i.t] || 0) + 1; return `<h2 class="inn">${T(i.t)}${m.f === 'fc' ? `, ${nth[i.t] === 1 ? '1st' : '2nd'} innings` : ''} <span>${i.r}${i.w === 10 ? ' all out' : `/${i.w}`} (${ov(i.b)} ov)</span></h2><div class="halves">${panel('Batting', grid([['Batter', who, 'l'], ['R', r => `<b>${r[1]}${r[5] ? '' : '*'}</b>`], ['B', r => r[2]], ['4s', r => r[3], 'h2'], ['6s', r => r[4], 'h2'], ['SR', r => fix(r[1], r[2], 100, 1)], ['Rating', r => r[6]], ['+/−', r => signed(r[7])]], i.bat))}${panel('Bowling', grid([['Bowler', who, 'l'], ['O', r => ov(r[1])], ['R', r => r[2]], ['W', r => `<b>${r[3]}</b>`], ['Econ', r => fix(r[2], r[1], 6)], ['Rating', r => r[4]], ['+/−', r => signed(r[5])]], i.bowl))}</div>`; }).join('')}</div>`;
+${m.i.map(i => { nth[i.t] = (nth[i.t] || 0) + 1; return `<h2 class="inn">${T(i.t)}${m.f === 'fc' ? `, ${nth[i.t] === 1 ? '1st' : '2nd'} innings` : ''} <span>${i.r}${i.w === 10 ? ' all out' : `/${i.w}${i.dec ? ' declared' : ''}`} (${ov(i.b)} ov)</span></h2><div class="halves">${panel('Batting', grid([['Batter', who, 'l'], ['R', r => `<b>${r[1]}${r[5] ? '' : '*'}</b>`], ['B', r => r[2]], ['4s', r => r[3], 'h2'], ['6s', r => r[4], 'h2'], ['SR', r => fix(r[1], r[2], 100, 1)], ['Rating', r => r[6]], ['+/−', r => signed(r[7])]], i.bat))}${panel('Bowling', grid([['Bowler', who, 'l'], ['O', r => ov(r[1])], ['R', r => r[2]], ['W', r => `<b>${r[3]}</b>`], ['Econ', r => fix(r[2], r[1], 6)], ['Rating', r => r[4]], ['+/−', r => signed(r[5])]], i.bowl))}</div>`; }).join('')}</div>`;
 }
 
 /* ---------- clubs ---------- */
@@ -205,13 +218,15 @@ const squad = (d, c) => d.players.filter(p => p.club === c.name).map(p => ({ p, 
 const power = (d, c, fmt) => { const v = d.players.filter(p => p.club === c.name).map(p => Math.max(0, ...['bat', 'bowl'].map(k => p.f[fmt]?.[k]?.rk ? p.f[fmt][k].p : 0))).sort((x, y) => y - x).slice(0, 11); return v.length ? Math.round(v.reduce((s, x) => s + x, 0) / v.length) : 0; };
 const form = c => `<span class="form">${c.last.map(r => `<i class="${r}">${r}</i>`).join('')}</span>`;
 
+const squads = d => active(d).map(c => ({ c, v: power(d, c, 't20') })).sort((a, b) => b.v - a.v);
+
 export function clubs(d) {
-  const rows = active(d).map(c => ({ c, v: power(d, c, 't20'), a: list(d, 't20', 'bat', c.name)[0], b: list(d, 't20', 'bowl', c.name)[0] })).sort((a, b) => b.v - a.v);
+  const rows = squads(d).map(r => ({ ...r, a: list(d, 't20', 'bat', r.c.name)[0], b: list(d, 't20', 'bowl', r.c.name)[0] }));
   return `<div class="wrap"><div class="title"><h1>Clubs</h1><p>Squad rating is the average T20 rating of a club's best eleven. Record covers all formats over the last 12 months.</p></div><section class="panel">${grid([['Club', r => `<a class="cl" href="${href('club', r.c.slug)}">${dot(r.c)}${e(r.c.name)}</a>`, 'l'], ['W', r => r.c.w, 'h2'], ['L', r => r.c.l, 'h2'], ['D', r => r.c.d, 'h2'], ['Last five', r => form(r.c), 'h2'], ['Top batter', r => r.a ? `${name(r.a)} ${r.a.f.t20.bat.p}` : '–', 'l h1'], ['Top bowler', r => r.b ? `${name(r.b)} ${r.b.f.t20.bowl.p}` : '–', 'l h1'], ['Squad rating', r => `<strong>${r.v}</strong>`]], rows)}</section></div>`;
 }
 
 export function club(d, c) {
-  const x = (p, f, k) => p.f[f]?.[k]?.rk ? p.f[f][k].p : '–', rows = squad(d, c), t = d.meta.teams.indexOf(c.name), ms = d.matches.filter(m => m.t.includes(t)).slice(0, 5);
+  const x = (p, f, k) => p.f[f]?.[k]?.rk ? p.f[f][k].p : '–', rows = squad(d, c), t = d.meta.teams.indexOf(c.name), ms = d.feed.filter(m => m.t.includes(t)).slice(0, 6);
   return `<div class="wrap"><div class="title"><p><a href="${href('clubs')}">Clubs</a></p><h1>${dot(c)}${e(c.name)}</h1><p>Won ${c.w}, lost ${c.l}, drawn ${c.d} in the last 12 months.</p></div><div class="main-side">${panel('Squad', `<div class="scroll"><table><thead><tr><th class="l" scope="col">Player</th>${Object.keys(FMT).map(f => `<th scope="col" class="${f === 't20' ? '' : 'h2'}">${FMT[f]} bat</th><th scope="col" class="${f === 't20' ? '' : 'h2'}">${FMT[f]} bowl</th>`).join('')}</tr></thead><tbody>${rows.map(({ p }) => `<tr><td class="l">${player_(p, `<small>${role(p)}</small>`)}</td>${Object.keys(FMT).map(f => ['bat', 'bowl'].map(k => `<td class="${f === 't20' ? '' : 'h2'}">${x(p, f, k)}</td>`).join('')).join('')}</tr>`).join('')}</tbody></table></div>`)}${ms.length ? panel('Latest results', ms.map(m => result(d, m)).join(''), '', 'results') : ''}</div></div>`;
 }
 
@@ -229,14 +244,15 @@ export function ballOut(d, s) {
 
 export function how(d) {
   const s = { over: 17, w: 4, hit: '6' }, opt = (n, plus = 0) => Array.from({ length: n }, (_, i) => [String(i), String(i + plus)]);
-  const rules = [['Scale', '0 to 1000', '0 to 1000'], ['Source', 'Match scorecard', 'Every delivery'], ['Recent form', 'Weighted moving average', 'Each older innings counts 3% less than the next'], ['Opposition', 'Strength of the attack or batting faced', 'Rating of the individual bowler or batter, ball by ball'], ['Conditions', 'Run-scoring level in the match', 'Run-scoring level in the match and at the ground'], ['Winning', 'Bonus for performances in a win', '10% more for a positive innings in a win'], ['New players', 'Reduced until 20 innings in limited-overs cricket, 40 in Tests', 'Reduced until 14 innings, or 20 in first-class cricket'], ['Missed matches', '2% per T20I, 0.5% per ODI, 1% per Test', 'Same rates, for matches the player\'s club played without them'], ['Fielding', 'Not rated', 'Catches, stumpings and run-outs, weighted by the value of the wicket. Wicketkeepers are measured against wicketkeepers'], ['All-rounders', 'Batting × bowling ÷ 1000', 'Batting × bowling ÷ 1000']];
+  const rules = [['Scale', '0 to 1000', '0 to 1000'], ['Source', 'Match scorecard', 'Every delivery'], ['Recent form', 'Weighted average of all innings, recent ones counting most', 'The same. An innings loses half its weight in a year, and the whole career keeps a share'], ['Opposition', 'Strength of the attack or batting faced', 'Rating of the individual bowler or batter, ball by ball'], ['Conditions', 'Run-scoring level in the match', 'Run-scoring level in the match and at the ground'], ['Winning', 'Bonus for strong performances in a win', 'Up to 25%, growing with the player\'s part in the win'], ['Strike rate and pressure', 'Scoring rate in limited-overs cricket', 'Runs against the average for that phase, and how far each ball moved the chance of winning'], ['New players', 'Reduced until enough innings are played', 'Reduced until 20 innings'], ['Missed matches', '2% per T20I, 0.5% per ODI, 1% per Test', 'No deduction, because players leave domestic cricket for national duty'], ['Fielding', 'Not rated', 'Catches, stumpings and run-outs, weighted by the value of the wicket. Wicketkeepers are measured against wicketkeepers']];
   return `<div class="wrap doc"><div class="title"><h1>Methodology</h1></div>
 <section><h2>What the number means</h2><p>Ratings run from 0 to 1000. A rating of 500 marks an established performer, 750 the best few in the country, and 900 is rare. Zero is the level of a tail-ender with the bat or an occasional sixth bowler. Batting, bowling and fielding are rated separately in T20, List A and first-class cricket.</p></section>
-<section><h2>How it is calculated</h2><ol><li><b>Delivery.</b> Runs scored are compared with the average for that phase of the innings. A wicket is priced by how many runs the batting side can still expect with and without it, so an early wicket costs more than a late one.</li><li><b>Adjustment.</b> The scoring level of the ground and the match is removed, and the strength of the opponent on that delivery is added.</li><li><b>Innings.</b> The deliveries are added up. Extreme innings are capped so that one day cannot rewrite a career.</li><li><b>Rating.</b> Innings are combined in a moving average that favours recent form, then placed on the 0 to 1000 scale.</li></ol></section>
-${d.meta.ball ? `<section><h2>Value of a delivery</h2><p>T20, before adjusting for ground and opponent.</p><div class="calc"><div>${pick('ov', 'Over', opt(20, 1), String(s.over))}${pick('wk', 'Wickets down', opt(10), String(s.w))}${pick('hit', 'Outcome', [['0', 'Dot ball'], ['1', '1 run'], ['2', '2 runs'], ['3', '3 runs'], ['4', 'Four'], ['6', 'Six'], ['W', 'Wicket']], s.hit)}</div><div id="ball" aria-live="polite">${ballOut(d, s)}</div></div></section>` : ''}
+<section><h2>Who is rated</h2><p>Players in Sri Lankan domestic cricket. Overseas players in the Lanka Premier League are not ranked, but runs scored and wickets taken against them count in full.</p></section>
+<section><h2>How it is calculated</h2><ol><li><b>Delivery.</b> Runs are compared with the average for that phase of the innings, so scoring quickly is rewarded and slow scoring is not. A wicket is priced by how many runs the batting side can still expect with and without it, so an early wicket costs more than a late one.</li><li><b>Match impact.</b> In T20 and List A, part of the value is how far the ball moved the chance of winning. A six in a tight finish is worth more than one after the game is decided.</li><li><b>Adjustment.</b> The scoring level of the ground and the match is removed, and the strength of the opponent on that delivery is added.</li><li><b>Innings.</b> The deliveries are added up. Good work in a win earns a bonus of up to 25%, depending on how much of the win was the player\'s doing. Extreme innings are capped so that one day cannot rewrite a career.</li><li><b>Rating.</b> Every innings counts. Recent ones count most: an innings loses half its weight in a year. The career as a whole keeps a share, so a player who has been away keeps his standing.</li></ol></section>
+${d.meta.ball ? `<section><h2>Value of a delivery</h2><p>T20, before match impact, ground and opponent.</p><div class="calc"><div>${pick('ov', 'Over', opt(20, 1), String(s.over))}${pick('wk', 'Wickets down', opt(10), String(s.w))}${pick('hit', 'Outcome', [['0', 'Dot ball'], ['1', '1 run'], ['2', '2 runs'], ['3', '3 runs'], ['4', 'Four'], ['6', 'Six'], ['W', 'Wicket']], s.hit)}</div><div id="ball" aria-live="polite">${ballOut(d, s)}</div></div></section>` : ''}
 <section><h2>Compared with the ICC rankings</h2>${grid([['', r => `<b>${r[0]}</b>`, 'l'], ['ICC', r => r[1], 'l'], ['Cric Elo LK', r => r[2], 'l']], rules, 'text')}<p class="src">ICC rules from <a href="https://www.icc-cricket.com/news/mrf-tyres-icc-player-rankings">ICC player rankings</a>.</p></section>
-<section><h2>Limits</h2><p>Fielding ratings use dismissals only: dropped catches, missed run-outs and runs saved are not in the data. Captaincy is not rated. Matches without ball-by-ball data are not counted, so some players have more cricket behind them than their page shows.</p></section>
-<section><h2>Updates</h2><p>The site looks for new match data every three hours and recalculates when there is any. Matches appear once Cricsheet has released their ball-by-ball data, usually some days after the game, so ratings do not move during play.</p></section>
+<section><h2>What is included</h2><p>Lanka Premier League since 2020, and the Major Clubs T20, Major Clubs Limited Over and Major League tournaments since 2024. Matches without ball-by-ball data are not counted, so some players have more cricket behind them than their page shows. Fielding ratings use dismissals only: dropped catches and runs saved are not in the data. Captaincy is not rated.</p></section>
+<section><h2>Updates</h2><p>The site looks for new match data every three hours and recalculates when there is any. Ratings move once Cricsheet has released a match\'s ball-by-ball data. Until then the result is listed as “Not rated yet”.</p></section>
 <section><h2>Player photos</h2><p>Photos are used with the permission of the player and the photographer, who is credited on the page. To have a photo removed, contact us and it will be taken down within 48 hours.</p></section></div>`;
 }
 

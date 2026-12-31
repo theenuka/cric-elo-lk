@@ -71,7 +71,7 @@ def tune(matches, local):
         R.WIN_BONUS = was
         print(f"{name:34}" + "".join(f"{c:>16}" for c in cells) + f"    {np.average(vals, weights=ns):+.4f}")
 
-    base = dict(half_life=365, impact=.35, decay=.97, career=6, prior=12)
+    base = dict(half_life=365, impact=.25, decay=.97, career=6, prior=12)
     show("recent innings only", bonus=0, half_life=None, impact=0, decay=.97, career=0, prior=12)
     for half, k in itertools.product((180, 270, 365, 545, 730), (3, 6, 12)):
         show(f"half-life {half} career {k}", **{**base, "half_life": half, "career": k})
