@@ -10,8 +10,8 @@ export const href = (k, s) => link(k, s);
 
 export const FMT = { t20: 'T20', od: 'List A', fc: 'First-class' };
 export const KIND = { bat: 'Batting', bowl: 'Bowling', all: 'All-rounders', field: 'Fielding' };
-const ROLES = { bat: 'Batter', bowl: 'Bowler', all: 'All-rounder' };
-const role = p => p.wk ? 'Wicketkeeper-batter' : ROLES[p.role];
+const ROLES = { bat: 'Batter', bowl: 'Bowler', all: 'All-rounder', none: 'Yet to bat or bowl' };
+const role = p => p.role === 'none' ? ROLES.none : p.wk ? 'Wicketkeeper-batter' : ROLES[p.role];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const mon = d => MONTHS.at(+d.slice(5, 7) - 1);
 export const day = d => `${+d.slice(8, 10)} ${mon(d)} ${d.slice(0, 4)}`;
@@ -43,6 +43,8 @@ export function best(p) {
     const x = f[kind];
     if (x && (!top || (!!x.rk > !!top.x.rk) || (!!x.rk === !!top.x.rk && x.p > top.x.p))) top = { fmt, kind, x };
   }
+  // In the side but never batted or bowled: only fielding is known.
+  if (!top) for (const [fmt, f] of Object.entries(p.f)) if (f.field && (!top || f.field.p > top.x.p)) top = { fmt, kind: 'field', x: f.field };
   return top;
 }
 
@@ -157,7 +159,7 @@ ${met.length ? panel(bat ? 'Against bowlers' : 'Against batters', grid([[bat ? '
 export function player(d, p, s) {
   const t = s || best(p), kinds = Object.fromEntries(['bat', 'bowl', 'field'].filter(k => p.f[t.fmt][k]).map(k => [k, KIND[k]])), fmts = Object.fromEntries(Object.entries(FMT).filter(([k]) => p.f[k]));
   const cell = x => x ? `<strong>${x.p}</strong> <small>${x.rk ? `No. ${x.rk}` : 'Unranked'}</small>` : '–';
-  const high = f => { const h = ['bat', 'bowl'].map(k => p.f[f][k]).filter(Boolean).sort((a, b) => b.p - a.p)[0]; return `${h.peak[0]} <small>${mon(h.peak[1])} ${h.peak[1].slice(0, 4)}</small>`; };
+  const high = f => { const h = ['bat', 'bowl'].map(k => p.f[f][k]).filter(Boolean).sort((a, b) => b.p - a.p)[0]; if (!h) return '–'; return `${h.peak[0]} <small>${mon(h.peak[1])} ${h.peak[1].slice(0, 4)}</small>`; };
   return `<div class="phead"><div class="wrap">${photo(p, 'xl')}<div class="pid"><h1>${e(p.name)}</h1><p>${role(p)}, <a href="${href('club', p.c.slug)}">${e(p.c.name)}</a></p>${p.photo ? `<p class="credit">Photo: ${e(p.photo.credit)} (${e(p.photo.licence)})</p>` : ''}<a class="btn" href="${href('compare')}" data-with="${e(p.slug)}">Compare</a></div>
 ${grid([['Format', f => FMT[f], 'l'], ['Batting', f => cell(p.f[f].bat)], ['Bowling', f => cell(p.f[f].bowl)], ['All-round', f => cell(p.f[f].all), 'h2'], ['Fielding', f => cell(p.f[f].field)], ['Career high', high, 'h1']], Object.keys(fmts), 'sum')}</div></div>
 <div class="wrap"><div class="bar">${tabs('fmt', fmts, t.fmt, 'Format')}${tabs('kind', kinds, t.kind, 'Discipline')}</div><div id="pbody">${playerBody(d, p, t.fmt, t.kind)}</div></div>`;

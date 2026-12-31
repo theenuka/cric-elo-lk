@@ -48,11 +48,6 @@ jobs:
       - name: Look for new matches
         id: fetch
         run: python -m cricelo fetch
-      - uses: actions/cache/save@v4
-        if: steps.fetch.outputs.new == 'true'
-        with:
-          path: data/raw
-          key: cricsheet-${{ github.run_id }}
 
       - name: Rate
         id: rate
@@ -89,6 +84,14 @@ jobs:
         id: deploy
         if: steps.pages.outcome == 'success'
         uses: actions/deploy-pages@v4
+
+      # Remember the files only once they are on the site or held for a look. If anything
+      # else breaks, the next run sees them as new and tries again.
+      - uses: actions/cache/save@v4
+        if: steps.fetch.outputs.new == 'true' && (success() || steps.rate.outcome == 'failure')
+        with:
+          path: data/raw
+          key: cricsheet-${{ github.run_id }}
 
       # GitHub stops schedules after 60 days without a commit, so the month is noted even off season.
       - name: Keep the numbers

@@ -171,7 +171,7 @@ def build(ratings, names, clubs, photos, sample, out):
         p["wk"] = int(any(p["id"] in r.keepers for r in ratings.values()))
         t = max(p["f"].values(), key=lambda f: max(f.get(k, {}).get("p", 0) for k in ("bat", "bowl")))
         a, b = t.get("bat", {}).get("p", 0), t.get("bowl", {}).get("p", 0)
-        p["role"] = "all" if min(a, b) > 0.5 * max(a, b) and min(a, b) > 150 else "bat" if a >= b else "bowl"
+        p["role"] = "none" if not any(k in f for f in p["f"].values() for k in ("bat", "bowl")) else "all" if min(a, b) > 0.5 * max(a, b) and min(a, b) > 150 else "bat" if a >= b else "bowl"
 
     used_clubs = sorted({t for _, t in club_of.values()})
     C = []
