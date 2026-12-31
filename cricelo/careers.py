@@ -10,6 +10,7 @@ import re
 import time
 import urllib.parse
 import urllib.request
+from datetime import date
 
 AGENT = {"User-Agent": "cric-elo-lk (https://github.com/theenuka/cric-elo-lk)"}
 FORMAT = [("t20i", r"t(wenty)?20\s*i(nternational)?s?"), ("odi", r"odis?|one[- ]day internationals?"), ("test", r"tests?( cricket)?"),
@@ -70,7 +71,7 @@ def fields(text):
     for p in parts[1:]:
         k, eq, v = p.partition("=")
         if eq:
-            out[re.sub(r"\s+", " ", k.strip().lower())] = plain(v)
+            out[re.sub(r"[\s_]+", " ", k.strip().lower())] = plain(v)      # "bat_avg1" and "bat avg1" are both in use
     return out
 
 
@@ -86,24 +87,32 @@ def whole(v):
     return int(v) if v.isdigit() else None
 
 
-def pair(v, sep="/"):
-    a, _, b = v.replace(",", "").partition(sep)
-    return [whole(a), whole(b)]
+def pair(v):
+    """'11/24' -> [11, 24], '78/–' -> [78, 0], '–' -> [None, None]."""
+    a, _, b = v.replace(",", "").partition("/")
+    a, b = whole(a), whole(b)
+    return [None, None] if a is None else [a, b or 0]
 
 
 def read(text):
-    """{'date': '28 September 2025', 'fc': [matches, runs, average, hundreds, fifties, best score, balls, wickets, average, five-fors, best, catches, stumpings]}"""
+    """{'date': '20 November 2026', 'fc': [matches, runs, average, hundreds, fifties, best score, balls,
+    wickets, average, five-fors, best figures, catches, stumpings]}. Anything unreadable is None."""
     f, out = fields(text), {}
-    for n in range(1, 7):
-        name = re.sub(r"[^a-z0-9 -]", "", f.get(f"column{n}", "").lower()).strip()
+
+    def like(key, pattern, turn=str):
+        v = re.sub(r"[ ,]", "", f.get(key, ""))
+        return turn(v) if re.fullmatch(pattern, v) else None
+
+    for n in map(str, range(1, 7)):
+        name = re.sub(r"[^a-z0-9 -]", "", f.get("column" + n, "").lower()).strip()
         key = next((k for k, pat in FORMAT if re.fullmatch(pat, name)), None)
-        m, runs = whole(f.get(f"matches{n}", "")), whole(f.get(f"runs{n}", ""))
-        if not key or not m or key in out:
+        played, runs = whole(f.get("matches" + n, "")), whole(f.get("runs" + n, ""))
+        if not key or not played or runs is None or key in out:
             continue
-        num = lambda k: (lambda v: float(v) if re.fullmatch(r"\d+(\.\d+)?", v) else None)(f.get(f"{k}{n}", "").replace(",", ""))
-        text_ = lambda k, pat: (lambda v: v if re.fullmatch(pat, v) else None)(f.get(f"{k}{n}", "").replace(" ", "").replace("–", "/") if k == "best bowling" else f.get(f"{k}{n}", "").replace(" ", ""))
-        out[key] = [m, runs, num("bat avg"), *pair(f.get(f"100s/50s{n}", "")), text_("top score", r"\d+\*?"), whole(f.get(f"deliveries{n}", "")), whole(f.get(f"wickets{n}", "")), num("bowl avg"),
-                    whole(f.get(f"fivefor{n}", "")), text_("best bowling", r"\d+/\d+"), *pair(f.get(f"catches/stumpings{n}", ""))]
+        five = whole(f.get("fivefor" + n, "") or f.get("five for" + n, ""))
+        out[key] = [played, runs, like("bat avg" + n, r"\d+(\.\d+)?", float), *pair(f.get("100s/50s" + n, "") or f.get("100s 50s" + n, "")), like("top score" + n, r"\d+\*?"),
+                    whole(f.get("deliveries" + n, "")), whole(f.get("wickets" + n, "")), like("bowl avg" + n, r"\d+(\.\d+)?", float), five, like("best bowling" + n, r"\d+/\d+"),
+                    *pair(f.get("catches/stumpings" + n, "") or f.get("catches stumpings" + n, ""))]
     if out:
         out["date"] = f.get("date", "")
     return out
@@ -119,10 +128,10 @@ def same(rec, got):
     return near and top
 
 
-def find(players):
-    """Player id -> totals, for everyone who has played for Sri Lanka."""
+def find(players, who=None):
+    """Player id -> totals, for everyone who has played for Sri Lanka. people.json can name the article."""
     caps = [p for p in players if any(k in (p.get("rec") or {}) for k in ("test", "odi", "t20i"))]
-    names = {p["id"]: [t for n in dict.fromkeys([p["name"], p.get("alt")]) if n for t in (n, f"{n} (cricketer)")] for p in caps}
+    names = {p["id"]: [t for n in dict.fromkeys([(who or {}).get(p["id"], {}).get("article"), p["name"], p.get("alt")]) if n for t in (n, f"{n} (cricketer)")] for p in caps}
     body, out = texts(sorted({t for ts in names.values() for t in ts})), {}
     for p in caps:
         for t in names[p["id"]]:
@@ -134,16 +143,21 @@ def find(players):
     return out
 
 
-def probe(players):
-    """What the source holds, for a look in the Lab."""
-    b = texts(["Kusal Mendis", "Angelo Mathews", "Avishka Fernando (cricketer)", "Dunith Wellalage"])
-    for t, (at, x) in b.items():
-        m = x.lower().find("infobox")
-        print("0 players,", t, at, len(x), repr(x[max(0, m - 5):m + 40]), {k: v for k, v in fields(x).items() if any(c.isdigit() for c in k) or k == "date"}, read(x))
-    got, ids = find(players), {p["id"]: p for p in players}
-    caps = [p for p in players if any(k in (p.get("rec") or {}) for k in ("test", "odi", "t20i"))]
-    print(f"{len(caps)} players, {len(got)} found:", {k: sum(k in g for g in got.values()) for k in ("test", "odi", "t20i", "fc", "la", "t20")})
-    print("0 players, not found:", ", ".join(p["name"] for p in caps if p["id"] not in got))
-    for i, g in got.items():
-        r = ids[i]["rec"]
-        print("0 players,", ids[i]["name"], g["date"], {k: (r[k][0], g[k][0], r[k][1][2], g[k][1]) for k in ("test", "odi", "t20i") if k in r and k in g}, {k: g[k] for k in ("fc", "la", "t20") if k in g})
+def update(file, players, who, today, days=6):
+    """Look again once a week. The last copy stays when the source cannot be reached or looks wrong."""
+    old = json.loads(file.read_text()) if file.exists() else {}
+    if old and (today - date.fromisoformat(old["day"])).days < days:
+        return False
+    try:
+        got = find(players, who)
+    except (OSError, ValueError, KeyError) as err:
+        print(f"career totals: could not be read ({err}), using the last copy")
+        return False
+    if len(got) < .8 * len(old.get("players", {})):
+        print(f"career totals: only {len(got)} found, using the last copy")
+        return False
+    file.write_text(json.dumps({"day": today.isoformat(), "players": got}, ensure_ascii=False, separators=(",", ":")).replace('},"', '},\n"') + "\n")
+    lost = [p["name"] for p in players if p["id"] not in got and any(k in (p.get("rec") or {}) for k in ("test", "odi", "t20i"))]
+    print(f"career totals: {len(got)} players, first-class for {sum('fc' in g for g in got.values())}, List A for {sum('la' in g for g in got.values())}, T20 for {sum('t20' in g for g in got.values())}")
+    print("career totals: no article for", ", ".join(lost) or "nobody")
+    return got != old.get("players")

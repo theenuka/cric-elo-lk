@@ -1,4 +1,4 @@
-"""python -m cricelo fetch | import | sample | build | cards | audit | backtest | cardcheck | tune | freeze"""
+"""python -m cricelo fetch | import | sample | build | cards | careers | audit | backtest | cardcheck | tune | freeze"""
 import argparse
 import json
 import os
@@ -8,14 +8,15 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
+from datetime import date
 from io import BytesIO
 from pathlib import Path
 
-from . import audit, backtest, cards, checks, cricketdata, config, export, parse, records, results, sample
+from . import audit, backtest, cards, careers, checks, cricketdata, config, export, parse, records, results, sample
 from .ratings import Ratings
 
 ROOT = Path(__file__).resolve().parent.parent
-RAW, SITE, CARDS = ROOT / "data/raw", ROOT / "data/site", ROOT / "data/cards"
+RAW, SITE, CARDS, CAREERS = ROOT / "data/raw", ROOT / "data/site", ROOT / "data/cards", ROOT / "data/careers.json"
 SOURCE = os.environ.get("CRICSHEET_URL", "https://cricsheet.org/downloads")
 
 
@@ -106,7 +107,7 @@ def load():
 
 def main():
     ap = argparse.ArgumentParser(prog="cricelo")
-    ap.add_argument("cmd", choices=["build", "sample", "fetch", "import", "cards", "audit", "backtest", "cardcheck", "tune", "freeze"])
+    ap.add_argument("cmd", choices=["build", "sample", "fetch", "import", "cards", "careers", "audit", "backtest", "cardcheck", "tune", "freeze"])
     ap.add_argument("files", nargs="*", help="zips to import")
     ap.add_argument("--force", action="store_true", help="publish even if the checks complain")
     ap.add_argument("--keep", action="store_true", help="fetch: use the copy we have, if there is one")
@@ -141,7 +142,7 @@ def main():
         who = people() if real else {}
         newer = results.waiting(results.load(ROOT / "results.json", {t for m in matches for t in m.teams}), matches) if real else []
         abroad = records.internationals(RAW, export.locals_(matches, who)) if real else []
-        P, meta, _ = export.build(ratings, names, clubs, photos, not real, tmp, who, newer, abroad)
+        P, meta, _ = export.build(ratings, names, clubs, photos, not real, tmp, who, newer, abroad, json.loads(CAREERS.read_text())["players"] if real and CAREERS.exists() else {})
         if real:
             print(f"{len(abroad)} internationals for the career records, up to {max((m.date for m in abroad), default='-')}")
         if set(who) - set(names):
@@ -167,6 +168,9 @@ def main():
     elif a.cmd == "cards":
         matches, names = parse.load(RAW)
         tell("new", cricketdata.update(CARDS, matches, json.loads((ROOT / "clubs.json").read_text())))
+    elif a.cmd == "careers":
+        now = SITE / "players.json"
+        tell("new", now.exists() and careers.update(CAREERS, json.loads(now.read_text()), people(), date.today(), 0 if a.force else 6))
     elif a.cmd == "cardcheck":
         backtest.cardcheck(*load(), people())
     elif a.cmd == "audit":
