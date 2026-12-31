@@ -124,7 +124,10 @@ def main():
         ph = ROOT / "photos/photos.json"
         photos = json.loads(ph.read_text()) if ph.exists() else {}
         tmp = ROOT / "data/next"
-        P, meta, _ = export.build(ratings, names, clubs, photos, not real, tmp)
+        known = json.loads((ROOT / "names.json").read_text())
+        P, meta, _ = export.build(ratings, names, clubs, photos, not real, tmp, known)
+        if real and set(known) - set(names):
+            print("names.json has ids that are not in the data:", ", ".join(sorted(set(known) - set(names))))
         old = SITE / "site.json"
         was = json.loads(old.read_text())["meta"] if old.exists() else {}
         same_kind = was.get("sample") == meta["sample"]

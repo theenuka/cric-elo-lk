@@ -18,7 +18,7 @@ export const day = d => `${+d.slice(8, 10)} ${mon(d)} ${d.slice(0, 4)}`;
 const short = d => `${+d.slice(8, 10)} ${mon(d)}`;
 const dy = d => `<span class="nw">${+d.slice(8, 10)} ${mon(d)} ${d.slice(2, 4)}</span>`;
 // Full name where there is room, initial and surname where there is not.
-const nm = p => { const w = p.name.split(/\s+/), s = w.length > 1 ? `${w[0][0]}. ${w.slice(1).join(' ')}` : p.name; return `<span class="fn">${e(p.name)}</span><span class="sn">${e(s)}</span>`; };
+const nm = p => { const w = p.name.split(/\s+/), s = p.name.length < 13 || /^[A-Z]{1,6}$/.test(w[0]) ? p.name : /^(al|ul|ur)$/i.test(w[1]) ? w[0] : `${w[0][0]}. ${w.slice(1).join(' ')}`; return `<span class="fn">${e(p.name)}</span><span class="sn">${e(s)}</span>`; };
 const num = n => Number(n).toLocaleString('en-US');
 const fix = (a, b, k = 1, dp = 2) => b ? (a / b * k).toFixed(dp) : '–';
 const ov = b => b % 6 ? `${Math.floor(b / 6)}.${b % 6}` : `${b / 6}`;
@@ -29,10 +29,13 @@ export const updated = d => `<time id="built" datetime="${e(d.meta.built)}">Upda
 export function prepare(site, players, duels, matches) {
   const by = Object.fromEntries(players.map(p => [p.id, p]));
   const slug = Object.fromEntries(players.map(p => [p.slug, p]));
-  const club = Object.fromEntries(site.clubs.map(c => [c.name, c]));
+  const club = Object.fromEntries([...(site.league || []), ...site.clubs].map(c => [c.name, c]));
   for (const p of players) p.c = club[p.club] || { name: p.club || 'Unattached', slug: '', short: '', main: '#5b6470' };
   return { ...site, club, by, slug, players, duels, matches };
 }
+
+// Clubs that have played in the last 12 months.
+const active = d => d.clubs.filter(c => c.w + c.l + c.d);
 
 export const list = (d, fmt, kind, clubName = '') => d.players.filter(p => p.f[fmt]?.[kind]?.rk && (!clubName || p.club === clubName)).sort((a, b) => a.f[fmt][kind].rk - b.f[fmt][kind].rk);
 
@@ -118,7 +121,7 @@ export function table(d, s) {
 }
 
 export const rankings = (d, s = { fmt: 't20', kind: 'bat', club: '', n: 50 }) => `<div class="wrap"><div class="title"><h1>Player rankings</h1><p>${updated(d)}. Minimum ${d.meta.need.play} innings (${d.meta.need.field} in the field) and an appearance in the last 12 months, or 15 for first-class.</p></div>
-<div class="bar">${tabs('fmt', FMT, s.fmt, 'Format')}${tabs('kind', KIND, s.kind, 'Discipline')}${pick('club-pick', 'Club', [['', 'All clubs'], ...d.clubs.map(c => [c.name, c.name])], s.club)}</div><section class="panel" id="ranks">${table(d, s)}</section></div>`;
+<div class="bar">${tabs('fmt', FMT, s.fmt, 'Format')}${tabs('kind', KIND, s.kind, 'Discipline')}${pick('club-pick', 'Club', [['', 'All clubs'], ...active(d).map(c => [c.name, c.name])], s.club)}</div><section class="panel" id="ranks">${table(d, s)}</section></div>`;
 
 /* ---------- player ---------- */
 
@@ -158,8 +161,8 @@ ${met.length ? panel(bat ? 'Against bowlers' : 'Against batters', grid([[bat ? '
 
 export function player(d, p, s) {
   const t = s || best(p), kinds = Object.fromEntries(['bat', 'bowl', 'field'].filter(k => p.f[t.fmt][k]).map(k => [k, KIND[k]])), fmts = Object.fromEntries(Object.entries(FMT).filter(([k]) => p.f[k]));
-  const cell = x => x ? `<strong>${x.p}</strong> <small>${x.rk ? `No. ${x.rk}` : 'Unranked'}</small>` : '–';
-  const high = f => { const h = ['bat', 'bowl'].map(k => p.f[f][k]).filter(Boolean).sort((a, b) => b.p - a.p)[0]; if (!h) return '–'; return `${h.peak[0]} <small>${mon(h.peak[1])} ${h.peak[1].slice(0, 4)}</small>`; };
+  const cell = x => x ? `<strong>${x.p}</strong> <small class="nw">${x.rk ? `No. ${x.rk}` : 'Unranked'}</small>` : '–';
+  const high = f => { const h = ['bat', 'bowl'].map(k => p.f[f][k]).filter(Boolean).sort((a, b) => b.p - a.p)[0]; if (!h) return '–'; return `${h.peak[0]} <small class="nw">${mon(h.peak[1])} ${h.peak[1].slice(0, 4)}</small>`; };
   return `<div class="phead"><div class="wrap">${photo(p, 'xl')}<div class="pid"><h1>${e(p.name)}</h1><p>${role(p)}, <a href="${href('club', p.c.slug)}">${e(p.c.name)}</a></p>${p.photo ? `<p class="credit">Photo: ${e(p.photo.credit)} (${e(p.photo.licence)})</p>` : ''}<a class="btn" href="${href('compare')}" data-with="${e(p.slug)}">Compare</a></div>
 ${grid([['Format', f => FMT[f], 'l'], ['Batting', f => cell(p.f[f].bat)], ['Bowling', f => cell(p.f[f].bowl)], ['All-round', f => cell(p.f[f].all), 'h2'], ['Fielding', f => cell(p.f[f].field)], ['Career high', high, 'h1']], Object.keys(fmts), 'sum')}</div></div>
 <div class="wrap"><div class="bar">${tabs('fmt', fmts, t.fmt, 'Format')}${tabs('kind', kinds, t.kind, 'Discipline')}</div><div id="pbody">${playerBody(d, p, t.fmt, t.kind)}</div></div>`;
@@ -203,7 +206,7 @@ const power = (d, c, fmt) => { const v = d.players.filter(p => p.club === c.name
 const form = c => `<span class="form">${c.last.map(r => `<i class="${r}">${r}</i>`).join('')}</span>`;
 
 export function clubs(d) {
-  const rows = d.clubs.map(c => ({ c, v: power(d, c, 't20'), a: list(d, 't20', 'bat', c.name)[0], b: list(d, 't20', 'bowl', c.name)[0] })).sort((a, b) => b.v - a.v);
+  const rows = active(d).map(c => ({ c, v: power(d, c, 't20'), a: list(d, 't20', 'bat', c.name)[0], b: list(d, 't20', 'bowl', c.name)[0] })).sort((a, b) => b.v - a.v);
   return `<div class="wrap"><div class="title"><h1>Clubs</h1><p>Squad rating is the average T20 rating of a club's best eleven. Record covers all formats over the last 12 months.</p></div><section class="panel">${grid([['Club', r => `<a class="cl" href="${href('club', r.c.slug)}">${dot(r.c)}${e(r.c.name)}</a>`, 'l'], ['W', r => r.c.w, 'h2'], ['L', r => r.c.l, 'h2'], ['D', r => r.c.d, 'h2'], ['Last five', r => form(r.c), 'h2'], ['Top batter', r => r.a ? `${name(r.a)} ${r.a.f.t20.bat.p}` : '–', 'l h1'], ['Top bowler', r => r.b ? `${name(r.b)} ${r.b.f.t20.bowl.p}` : '–', 'l h1'], ['Squad rating', r => `<strong>${r.v}</strong>`]], rows)}</section></div>`;
 }
 

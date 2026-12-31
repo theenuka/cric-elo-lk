@@ -86,7 +86,8 @@ def scorecards(ratings, team_no, keep=45):
     return out
 
 
-def build(ratings, names, clubs, photos, sample, out):
+def build(ratings, names, clubs, photos, sample, out, known=None):
+    known = known or {}      # the names people use, where the scorecard has only initials
     last = max(r.matches[-1].date for r in ratings.values())
     since = (date.fromisoformat(last) - timedelta(days=6)).isoformat()
     P, club_of, lpl_of = {}, {}, {}
@@ -101,11 +102,14 @@ def build(ratings, names, clubs, photos, sample, out):
 
     def rec(pid):
         if pid not in P:
-            s = slugify(names[pid])
+            full = known.get(pid, names[pid])
+            s = slugify(full)
             used[s] = used.get(s, 0) + 1
             if used[s] > 1:
                 s += f"-{used[s]}"
-            P[pid] = dict(id=pid, slug=s, name=names[pid], club=(club_of.get(pid) or lpl_of.get(pid) or ("", ""))[1], f={})
+            P[pid] = dict(id=pid, slug=s, name=full, club=(club_of.get(pid) or lpl_of.get(pid) or ("", ""))[1], f={})
+            if full != names[pid]:
+                P[pid]["alt"] = names[pid]
             if pid in photos:
                 P[pid]["photo"] = photos[pid]
         return P[pid]
@@ -183,6 +187,12 @@ def build(ratings, names, clubs, photos, sample, out):
         res = ["W" if m.winner == n else "L" if m.winner else "D" for m in past]
         C.append(dict(name=n, w=res.count("W"), l=res.count("L"), d=res.count("D"), last=res[-5:], slug=slugify(n), short=c.get("short") or short_name(n, {x["short"] for x in C}),
                       main=c.get("main", PALETTE[i % len(PALETTE)]), trim=c.get("trim", "#FFFFFF")))
+    # League teams get a tag too, newest first so current sides keep the natural letters.
+    seen = {t: m.date for r in ratings.values() for m in r.matches if m.event == LPL for t in m.teams}
+    L = []
+    for i, n in enumerate(sorted(seen, key=lambda t: (seen[t], t), reverse=True)):
+        c = clubs.get(n, {})
+        L.append(dict(name=n, slug="", short=c.get("short") or short_name(n, {x["short"] for x in C + L}), main=c.get("main", PALETTE[-1 - i % len(PALETTE)])))
     rt = ratings.get("t20") or next(iter(ratings.values()))
     ball = dict(price=[[round(WICKET_SHARE * float(rt.ctx.togo[w][20 - o] - rt.ctx.togo[w + 1][20 - o]), 2) for o in range(20)]
                        for w in range(10)], bat=[list(map(float, rt.ctx.exp_bat[i])) for i in range(3)],
@@ -201,5 +211,5 @@ def build(ratings, names, clubs, photos, sample, out):
     (out / "players.json").write_text(line(sorted(P.values(), key=lambda p: p["slug"])))
     (out / "matches.json").write_text(line(cards))
     (out / "duels.json").write_text(line(h2h))
-    (out / "site.json").write_text(json.dumps(dict(meta=meta, clubs=C, movers=movers), ensure_ascii=False, indent=0))
+    (out / "site.json").write_text(json.dumps(dict(meta=meta, clubs=C, league=L, movers=movers), ensure_ascii=False, indent=0))
     return P, meta, movers

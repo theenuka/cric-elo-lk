@@ -17,7 +17,7 @@ With real matches:
 ```bash
 python -m cricelo fetch       # or: python -m cricelo import lpl_json.zip mct_json.zip mcl_json.zip mlt_json.zip
 python -m cricelo tune        # pick wicket share and decay, then set them in cricelo/config.py
-python -m cricelo backtest    # the rating has to beat a plain average before launch
+python -m cricelo backtest    # compare the rating with plain averages
 python -m cricelo freeze      # lock the 0-1000 scale so 700 means the same next year
 python -m cricelo build --force
 ```
@@ -54,6 +54,7 @@ For a custom domain, add it under Settings > Pages and point a CNAME record at `
 
 ## Before going public
 
+- `names.json` maps Cricsheet player ids to the names people use (`WIA Fernando` is Avishka Fernando). Players not listed keep their scorecard initials. Search finds both.
 - `clubs.json` holds colours for the made-up clubs. Real clubs get plain colour tags until you add them there, using the club name exactly as Cricsheet writes it.
 - Cricsheet data is [ODC-BY 1.0](https://cricsheet.org/licensing/). The credit in the footer has to stay.
 - Photos: see `photos/README.md`.

@@ -108,7 +108,7 @@ const close = () => { hits.hidden = true; q.setAttribute('aria-expanded', 'false
 q.addEventListener('input', () => {
   const t = q.value.trim().toLowerCase();
   if (!d || t.length < 2) return close();
-  const r = d.players.filter(p => p.name.toLowerCase().includes(t) || p.club.toLowerCase().includes(t)).sort((a, b) => (V.best(b)?.x.p || 0) - (V.best(a)?.x.p || 0)).slice(0, 7);
+  const r = d.players.filter(p => `${p.name} ${p.alt || ''}`.toLowerCase().includes(t) || p.club.toLowerCase().includes(t)).sort((a, b) => (V.best(b)?.x.p || 0) - (V.best(a)?.x.p || 0)).slice(0, 7);
   hits.innerHTML = r.length ? r.map(p => `<li>${V.player_(p)}</li>`).join('') : '<li><p>No players or clubs match.</p></li>';
   hits.hidden = false; q.setAttribute('aria-expanded', 'true'); on = -1;
 });
