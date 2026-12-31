@@ -1,0 +1,12 @@
+{
+  "Walawe SC": {"short": "WAL", "main": "#0F4C81", "trim": "#F2C230"},
+  "Hiriketiya CC": {"short": "HIR", "main": "#C8371F", "trim": "#FFFFFF"},
+  "Ritigala CC": {"short": "RIT", "main": "#5B2A86", "trim": "#F0D9A0"},
+  "Nilwala SC": {"short": "NIL", "main": "#007A78", "trim": "#FFFFFF"},
+  "Beragala CC": {"short": "BER", "main": "#8A1538", "trim": "#A9D6F5"},
+  "Kirinda Harbour SC": {"short": "KIR", "main": "#1C2E5A", "trim": "#F26B3A"},
+  "Madu Ganga CC": {"short": "MAD", "main": "#2E6B34", "trim": "#F5D547"},
+  "Dumbara Hills CC": {"short": "DUM", "main": "#B85C00", "trim": "#1E1E1E"},
+  "Kala Wewa SC": {"short": "KAL", "main": "#2369B8", "trim": "#FFFFFF"},
+  "Belihul Oya CC": {"short": "BEL", "main": "#3C4A52", "trim": "#E8B4C8"}
+}
