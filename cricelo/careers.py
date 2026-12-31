@@ -136,6 +136,10 @@ def find(players):
 
 def probe(players):
     """What the source holds, for a look in the Lab."""
+    b = texts(["Kusal Mendis", "Angelo Mathews", "Avishka Fernando (cricketer)", "Dunith Wellalage"])
+    for t, (at, x) in b.items():
+        m = x.lower().find("infobox")
+        print("0 players,", t, at, len(x), repr(x[max(0, m - 5):m + 40]), {k: v for k, v in fields(x).items() if any(c.isdigit() for c in k) or k == "date"}, read(x))
     got, ids = find(players), {p["id"]: p for p in players}
     caps = [p for p in players if any(k in (p.get("rec") or {}) for k in ("test", "odi", "t20i"))]
     print(f"{len(caps)} players, {len(got)} found:", {k: sum(k in g for g in got.values()) for k in ("test", "odi", "t20i", "fc", "la", "t20")})
