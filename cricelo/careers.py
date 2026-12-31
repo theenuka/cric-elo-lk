@@ -1,12 +1,10 @@
-"""Whole-career totals, the seasons before the ball-by-ball data included.
+"""Whole-career totals for internationals, the seasons before the ball-by-ball data included.
 
-Cricsheet's register gives each player's Cricinfo number, Wikidata turns that number into the player's
-Wikipedia article, and the article's statistics box holds the totals. Players are matched by number,
-never by name. The totals are shown on the player page and play no part in the rating.
+They come from the statistics box of the player's Wikipedia article. A name alone is never enough: the
+article is used only when its international figures are those of the player we have. The totals are
+shown on the player page and play no part in the rating.
 """
-import csv
 import html
-import io
 import json
 import re
 import time
@@ -29,32 +27,20 @@ def get(url, data=None, head=None):
             time.sleep(wait)
 
 
-def articles(ids):
-    """Cricsheet id -> Wikipedia article title."""
-    text = get("https://cricsheet.org/register/people.csv")
-    rows = csv.DictReader(io.StringIO(text))
-    if "identifier" not in (rows.fieldnames or []):
-        raise ValueError(f"Cricsheet's register looks different: {re.sub(r'(?s)<(script|style).*?</.1>|<[^>]+>', ' ', text).split()[:40]}")
-    info = {r["key_cricinfo"]: r["identifier"] for r in rows if r["identifier"] in ids and r.get("key_cricinfo")}
-    out, keys = {}, sorted(info)
-    for i in range(0, len(keys), 300):
-        q = "SELECT ?id ?a WHERE { VALUES ?id { %s } ?p wdt:P2697 ?id . ?a schema:about ?p ; schema:isPartOf <https://en.wikipedia.org/> . }" % " ".join(f'"{k}"' for k in keys[i:i + 300])
-        got = json.loads(get("https://query.wikidata.org/sparql", urllib.parse.urlencode({"query": q, "format": "json"}).encode(), {"Accept": "application/sparql-results+json"}))
-        for b in got["results"]["bindings"]:
-            out[info[b["id"]["value"]]] = urllib.parse.unquote(b["a"]["value"].rsplit("/wiki/", 1)[1]).replace("_", " ")
-    return out
-
-
 def texts(titles):
     """title -> wikitext."""
     out = {}
     for i in range(0, len(titles), 40):
-        q = urllib.parse.urlencode(dict(action="query", prop="revisions", rvprop="content", rvslots="main", titles="|".join(titles[i:i + 40]), format="json", formatversion=2, maxlag=5))
+        q = urllib.parse.urlencode(dict(action="query", prop="revisions", rvprop="content", rvslots="main", redirects=1, titles="|".join(titles[i:i + 40]), format="json", formatversion=2, maxlag=5))
         got = json.loads(get("https://en.wikipedia.org/w/api.php", q.encode()))["query"]
-        back = {n["to"]: n["from"] for n in got.get("normalized", [])}
-        for p in got["pages"]:
-            if "revisions" in p:
-                out[back.get(p["title"], p["title"])] = p["revisions"][0]["slots"]["main"]["content"]
+        body = {p["title"]: p["revisions"][0]["slots"]["main"]["content"] for p in got["pages"] if "revisions" in p}
+        step = {n["from"]: n["to"] for k in ("normalized", "redirects") for n in got.get(k, [])}
+        for t in titles[i:i + 40]:
+            at = t
+            while at in step and at != step[at]:
+                at = step[at]
+            if at in body:
+                out[t] = (at, body[at])
     return out
 
 
@@ -123,18 +109,37 @@ def read(text):
     return out
 
 
+def same(rec, got):
+    """Is the article about the player we have? Our own count of his internationals decides."""
+    both = [k for k in ("test", "odi", "t20i") if k in rec and k in got]
+    if not both:
+        return False
+    near = all(.5 * rec[k][0] - 3 <= got[k][0] <= 1.5 * rec[k][0] + 6 for k in both)
+    top = any(rec[k][1][0] and rec[k][1][3].rstrip("*") == (got[k][5] or "").rstrip("*") for k in both)
+    return near and top
+
+
+def find(players):
+    """Player id -> totals, for everyone who has played for Sri Lanka."""
+    caps = [p for p in players if any(k in (p.get("rec") or {}) for k in ("test", "odi", "t20i"))]
+    names = {p["id"]: [t for n in dict.fromkeys([p["name"], p.get("alt")]) if n for t in (n, f"{n} (cricketer)")] for p in caps}
+    body, out = texts(sorted({t for ts in names.values() for t in ts})), {}
+    for p in caps:
+        for t in names[p["id"]]:
+            if t in body:
+                got = read(body[t][1])
+                if same(p["rec"], got):
+                    out[p["id"]] = {"page": body[t][0], **got}
+                    break
+    return out
+
+
 def probe(players):
-    """What the sources hold, for a look in the Lab."""
-    ids = {p["id"]: p["name"] for p in players}
-    at = articles(set(ids))
-    body = texts(sorted(set(at.values())))
-    got = {i: read(body[t]) for i, t in at.items() if t in body}
-    print(f"{len(ids)} players, {len(at)} with an article, {sum(bool(g) for g in got.values())} with statistics")
-    for k in ("test", "odi", "t20i", "fc", "la", "t20"):
-        print(k, sum(k in g for g in got.values()))
-    want = ("Kusal Mendis", "Wanindu Hasaranga", "Angelo Mathews", "Dinesh Chandimal", "Dunith Wellalage", "Kamil Mishara", "Chamika Karunaratne", "Avishka Fernando")
+    """What the source holds, for a look in the Lab."""
+    got, ids = find(players), {p["id"]: p for p in players}
+    caps = [p for p in players if any(k in (p.get("rec") or {}) for k in ("test", "odi", "t20i"))]
+    print(f"{len(caps)} players, {len(got)} found:", {k: sum(k in g for g in got.values()) for k in ("test", "odi", "t20i", "fc", "la", "t20")})
+    print("0 players, not found:", ", ".join(p["name"] for p in caps if p["id"] not in got))
     for i, g in got.items():
-        if ids[i] in want:
-            print(ids[i], "|", at[i], "|", json.dumps(g))
-    f = [k for i, t in at.items() if t in body for k in [fields(body[t]).get(f"column{n}") for n in range(1, 7)] if k]
-    print(sorted({x: f.count(x) for x in set(f)}.items(), key=lambda x: -x[1])[:30])
+        r = ids[i]["rec"]
+        print("0 players,", ids[i]["name"], g["date"], {k: (r[k][0], g[k][0], r[k][1][2], g[k][1]) for k in ("test", "odi", "t20i") if k in r and k in g}, {k: g[k] for k in ("fc", "la", "t20") if k in g})
