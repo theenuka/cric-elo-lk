@@ -108,3 +108,11 @@ jobs:
           git config user.email "${{ github.repository_owner_id }}+${{ github.repository_owner }}@users.noreply.github.com"
           mkdir -p data/cards && git add data/cards; git add data/last-checked.txt data/scale.json data/site 2>/dev/null || git add data/last-checked.txt
           git diff --cached --quiet || { git commit -qm "Ratings $(date +%F)"; git push -q; }
+
+      - name: Close the held notice once the site is up to date
+        if: steps.deploy.outcome == 'success'
+        continue-on-error: true
+        run: |
+          for n in $(gh issue list --state open --search "Update held in:title" --json number -q '.[].number'); do
+            gh issue close "$n" --comment "The site is up to date again."
+          done
