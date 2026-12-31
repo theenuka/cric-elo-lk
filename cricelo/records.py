@@ -7,7 +7,7 @@ from . import parse
 from .config import LPL
 
 INTL = "_intl"      # data/raw/_intl holds Sri Lanka's men's internationals
-KIND = {"Test": "test", "ODI": "odi", "T20": "t20i", "IT20": "t20i"}
+KIND = {"Test": "test", "ODI": "odi", "T20": "t20i"}      # "IT20" marks games without official T20I status
 
 
 def internationals(folder, show):

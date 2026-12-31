@@ -48,6 +48,19 @@ All the numbers are in `cricelo/config.py`.
 
 The first run with real matches also writes `data/scale.json`, which fixes the 0 to 1000 scale. Delete it only if you retune the formula.
 
+### Adding a result by hand
+
+Add a line to `results.json` when a match has finished but is not in Cricsheet yet, then push to `main`:
+
+```json
+{"d": "2026-12-27", "to": "2026-12-30", "f": "fc", "e": "Major League", "t": ["Colts Cricket Club", "Kurunegala Youth Cricket Club"], "i": [[0, "470"], [1, "292"], [1, "293"], [0, "116/1"]], "won": "Colts Cricket Club", "by": ["wickets", 9], "v": "SSC Ground, Colombo", "src": "https://..."}
+```
+
+- `d` and `to` are the first and last day, `f` is `t20`, `od` or `fc`, and `t` uses the club names already in the file.
+- `i` lists the innings in order: `0` or `1` for the team in `t`, then the score. `470` is all out, `193/6d` is declared.
+- `by` is `["runs", n]`, `["wickets", n]` or `["innings", n]`. Leave out `won` and `by` for a draw, and use `"note": "Match abandoned"` where that fits. Add `"dls": true` for a rain-rule result.
+- `src` is the page the score came from. `python -m pytest tests/test_rules.py` checks that every score adds up to the stated result.
+
 ### Trying a change
 
 Push to the `lab` branch, or run **Actions > Lab**. It checks the data and tries the formula on the real matches, and never touches the site.
