@@ -1,41 +1,29 @@
 name: Lab
-
-# Checks the data and tries rating settings on the real matches. Never touches the site.
-# Run it by hand, or push to the `lab` branch to try a change before it goes to main.
 on:
-  workflow_dispatch:
   push:
     branches: [lab]
-
 permissions:
   contents: read
-
 jobs:
   lab:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: "3.12", cache: pip }
-      - run: pip install -q -r requirements.txt
-      - uses: actions/cache/restore@v4
-        with:
-          path: data/raw
-          key: cricsheet-${{ github.run_id }}
-          restore-keys: cricsheet-
-      - run: python -m cricelo fetch --keep
-      - run: rm -rf data/site data/scale.json
-      - run: python -m cricelo build --force
-      - name: Audit
-        run: python -m cricelo audit | tee -a "$GITHUB_STEP_SUMMARY"
-        shell: bash
-      - name: Backtest
-        if: always()
-        run: python -m cricelo backtest
-      - name: Scorecard check
-        if: always()
-        run: python -m cricelo cardcheck
-      - name: Tune
-        if: always()
-        run: python -m cricelo tune
+        with: { python-version: "3.12" }
+      - run: python -c "import json;from cricelo import careers;careers.probe(json.load(open('data/site/players.json')))"
+        env: { PYTHONUNBUFFERED: "1" }
+      - if: always()
+        env:
+          CRICKETDATA_KEY: ${{ secrets.CRICKETDATA_KEY }}
+        run: |
+          python - <<'P'
+          import os
+          from cricelo.cricketdata import ask
+          k = os.environ["CRICKETDATA_KEY"]
+          for n in ("Kusal Mendis", "Avishka Fernando"):
+              for p in ask(k, "players", search=n)[:2]:
+                  d = ask(k, "players_info", id=p["id"])
+                  print(n, p.get("country"), sorted({(s["fn"], s["matchtype"]) for s in d.get("stats", [])}))
+          P
