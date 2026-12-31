@@ -36,6 +36,7 @@ class Match:
     winner: str | None
     result: str
     squads: dict
+    rain: bool = False      # decided by the rain rule, so the target moved
     order: dict = field(default_factory=dict)   # (inn, player) -> batting position
     bat_team: dict = field(default_factory=dict)
     balls: list = field(default_factory=list)
@@ -71,6 +72,7 @@ def read_match(path, names):
               venue=info.get("venue", "Unknown"), season=str(info.get("season", "")),
               teams=info["teams"], winner=info.get("outcome", {}).get("winner") or info.get("outcome", {}).get("eliminator"),
               result=result_line(info.get("outcome", {})),
+              rain=bool(info.get("outcome", {}).get("method")),
               squads={t: [pid(n) for n in ps] for t, ps in info["players"].items()})
     for i, inn in enumerate(raw.get("innings", [])):
         if inn.get("super_over"):
@@ -98,7 +100,9 @@ def read_match(path, names):
                 runs += r["total"]
                 legal_balls += not (wide or nb)
                 wkts += out is not None
-        m.scores.append((inn["team"], runs, wkts, legal_balls))
+        pen = inn.get("penalty_runs", {})        # given to the side, not to any ball
+        runs += pen.get("pre", 0) + pen.get("post", 0)
+        m.scores.append((inn["team"], runs, wkts, legal_balls, i, bool(inn.get("declared"))))
     return m
 
 

@@ -3,6 +3,7 @@ from collections import defaultdict
 
 import numpy as np
 from scipy.optimize import least_squares
+from scipy.stats import norm
 
 from . import config
 from .config import FORMATS
@@ -17,6 +18,7 @@ class Context:
         self._grounds()
         self._levels()
         self._replacement()
+        self._impact()
 
     def phase(self, b):
         if self.fmt == "fc":
@@ -127,6 +129,48 @@ class Context:
                     num += w * (z[0] / z[1] - a[0] / a[1])
                     den += w
             self.level[e] = -num / (den + 1500)   # club balls are worth a little less
+
+    # --- what the ball did to the chance of winning ------------------------
+    def _impact(self):
+        """Win probability before and after every ball, in runs: 1.0 is what one extra run is worth
+        at the start of an even match. The same six is worth more in a tight finish and next to
+        nothing once the game is gone. Rain-rule matches are left out because the target moved."""
+        self.impact = {}
+        if self.fmt == "fc":
+            return
+        N = self.cfg["overs"] * 6
+        full = [m for m in self.matches if not m.rain and not m.result.startswith("No result")]
+        tot = defaultdict(list)
+        for m in full:
+            if len(m.scores) == 2:
+                tot[m.event].append(m.scores[0][1])
+        if not tot:
+            return
+        every = np.concatenate([np.array(v, float) for v in tot.values()])
+        par = {e: (np.sum(v) + 15 * every.mean()) / (len(v) + 15) for e, v in tot.items()}
+        s = float(np.sqrt(np.mean([np.var(v) for v in tot.values() if len(v) > 5] or [np.var(every)])) / np.sqrt(N))
+        self.swing = s * np.sqrt(N) / norm.pdf(0)       # runs in one whole win
+        start = float(self.curve(self.cfg["overs"], 0))
+        for m in full:
+            if len(m.scores) != 2 or m.event not in par:
+                continue
+            target, out = m.scores[0][1] + 1, np.zeros(len(m.balls))
+            for inn in sorted({b.inn for b in m.balls}):
+                idx = [k for k, b in enumerate(m.balls) if b.inn == inn]
+                bs = [m.balls[k] for k in idx]
+                runs = np.r_[0, np.cumsum([b.total for b in bs])]
+                left = N - np.r_[0, np.cumsum([b.legal for b in bs])]
+                left = np.maximum(left, 0)
+                down = np.minimum(np.r_[0, np.cumsum([b.out is not None for b in bs])], 10)
+                more = np.where(down < 10, self.curve(left / 6, np.minimum(down, 9)), 0) * par[m.event] / start
+                if inn == 0:
+                    p = norm.cdf((runs + more - par[m.event]) / (s * np.sqrt(N + np.where(down < 10, left, 0))))
+                else:
+                    live = (left > 0) & (down < 10)
+                    p = norm.cdf((more - (target - runs) + .5) / (s * np.sqrt(np.maximum(left, 1))))
+                    p = np.where(runs >= target, 1.0, np.where(live, p, np.where(runs == target - 1, .5, 0.0)))
+                out[idx] = np.diff(p) * self.swing
+            self.impact[m.id] = out
 
     # --- zero on our scale: a tail-ender with the bat, a sixth bowler ------
     def _replacement(self):

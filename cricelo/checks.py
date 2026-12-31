@@ -18,7 +18,7 @@ def top10(players):
 def scorecards(matches):
     bad = []
     for m in matches:
-        for i, (team, runs, wkts, _) in enumerate(m.scores):
+        for team, runs, wkts, *_ in m.scores:
             if wkts > 10:
                 bad.append(f"{m.id}: {team} lost {wkts} wickets")
         if len(m.teams) != 2:

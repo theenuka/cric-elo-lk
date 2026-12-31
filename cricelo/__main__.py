@@ -1,6 +1,5 @@
-"""python -m cricelo fetch | import | sample | build | backtest | tune | freeze"""
+"""python -m cricelo fetch | import | sample | build | audit | backtest | tune | freeze"""
 import argparse
-import itertools
 import json
 import os
 import shutil
@@ -12,8 +11,7 @@ import zipfile
 from io import BytesIO
 from pathlib import Path
 
-from . import checks, config, export, parse, sample
-from .backtest import backtest
+from . import audit, backtest, checks, config, export, parse, results, sample
 from .ratings import Ratings
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -77,10 +75,16 @@ def tell(name, yes):
             f.write(f"{name}={'true' if yes else 'false'}\n")
 
 
+def people():
+    """Names, club moves and who is Sri Lankan, by Cricsheet id."""
+    return json.loads((ROOT / "people.json").read_text())
+
+
 def rate(matches, frozen=True):
     f = ROOT / "data/scale.json"
     scale = json.loads(f.read_text()) if frozen and f.exists() else {}
-    out = {k: Ratings(matches, k, scale.get(k)) for k in config.FORMATS if any(m.fmt == k for m in matches)}
+    show = export.locals_(matches, people())
+    out = {k: Ratings(matches, k, scale.get(k), show) for k in config.FORMATS if any(m.fmt == k for m in matches)}
     return out
 
 
@@ -93,7 +97,7 @@ def load():
 
 def main():
     ap = argparse.ArgumentParser(prog="cricelo")
-    ap.add_argument("cmd", choices=["build", "sample", "fetch", "import", "backtest", "tune", "freeze"])
+    ap.add_argument("cmd", choices=["build", "sample", "fetch", "import", "audit", "backtest", "tune", "freeze"])
     ap.add_argument("files", nargs="*", help="zips to import")
     ap.add_argument("--force", action="store_true", help="publish even if the checks complain")
     a = ap.parse_args()
@@ -124,10 +128,13 @@ def main():
         ph = ROOT / "photos/photos.json"
         photos = json.loads(ph.read_text()) if ph.exists() else {}
         tmp = ROOT / "data/next"
-        known = json.loads((ROOT / "names.json").read_text())
-        P, meta, _ = export.build(ratings, names, clubs, photos, not real, tmp, known)
-        if real and set(known) - set(names):
-            print("names.json has ids that are not in the data:", ", ".join(sorted(set(known) - set(names))))
+        who = people() if real else {}
+        newer = results.waiting(results.load(ROOT / "results.json", {t for m in matches for t in m.teams}), matches) if real else []
+        P, meta, _ = export.build(ratings, names, clubs, photos, not real, tmp, who, newer)
+        if set(who) - set(names):
+            print("people.json has ids that are not in the data:", ", ".join(sorted(set(who) - set(names))))
+        if newer:
+            print(f"{len(newer)} newer results shown without ratings, {newer[-1]['d']} to {newer[0]['to']}")
         old = SITE / "site.json"
         was = json.loads(old.read_text())["meta"] if old.exists() else {}
         same_kind = was.get("sample") == meta["sample"]
@@ -144,24 +151,24 @@ def main():
         out = {k: r.scale for k, r in rate(matches, frozen=False).items()}
         (ROOT / "data/scale.json").write_text(json.dumps(out, indent=1))
         print("Scale frozen, so 700 means the same thing next year:", out)
+    elif a.cmd == "audit":
+        report, off, _ = audit.run(RAW, SITE)
+        print(report)
+        if off:
+            sys.exit(1)
     elif a.cmd == "backtest":
         matches, _ = load()
-        print("Rank correlation with the next innings (higher is better)")
+        print("Rank correlation with the next five innings (higher is better)")
         for k, r in rate(matches).items():
-            for kind, x in backtest(r).items():
-                show = lambda v: "  -  " if v is None else f"{v:+.3f}"
-                print(f"{k:4} {kind:5} innings {x['innings']:5}  rating {show(x['rating'])}  average {show(x['average'])}  rate {show(x['rate'])}")
+            for kind, x in backtest.backtest(r).items():
+                print(f"{k:4} {kind:5} innings {x['innings']:5}  rating {x['form']:+.3f}  average {x['average']:+.3f}  rate {x['rate']:+.3f}")
     elif a.cmd == "tune":
-        matches, _ = load()
-        for share, decay in itertools.product((1.0, .75, .5, .35), (.93, .95, .97)):
-            config.WICKET_SHARE = share
-            row = []
-            for k in config.FORMATS:
-                config.FORMATS[k]["decay"] = decay
-                if any(m.fmt == k for m in matches):
-                    b = backtest(Ratings(matches, k))
-                    row += [b["bat"]["rating"] or 0, b["bowl"]["rating"] or 0]
-            print(f"wicket share {share:.2f} decay {decay:.2f} mean {sum(row) / len(row):+.4f}  " + " ".join(f"{x:+.3f}" for x in row))
+        matches, names = load()
+        local = export.locals_(matches, people())
+        backtest.tune(matches, local)
+        names = {p: people().get(p, {}).get("name", n) for p, n in names.items()}
+        for f in config.FORMATS:
+            backtest.leaders(matches, local, names, f)
 
 
 if __name__ == "__main__":
