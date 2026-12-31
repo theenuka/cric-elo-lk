@@ -17,7 +17,7 @@ from pathlib import Path
 from .cards import plain, problems
 
 API = os.environ.get("CRICKETDATA_URL", "https://api.cricapi.com/v1")
-SEARCH = ("Major League Tournament", "Major League 4-day", "Major Club", "Sri Lanka")
+SEARCH = ("Major League", "Major Club", "SLC", "Lanka", "Tournament 2026", "4-day")
 SERIES = re.compile(r"major (league (tournament|4)|club)|4-day (league|tournament)", re.I)
 MOST = 40       # scorecards in one run
 
@@ -102,11 +102,16 @@ def update(folder, matches, clubs, get=None):
     done, new, seen = {p.stem for p in folder.glob("*.json")}, 0, {}
     try:
         for word in SEARCH:
-            for s in get("series", search=word):
+            found = get("series", search=word)
+            for s in found:
                 if SERIES.search(s.get("name", "")):
                     seen[s["id"]] = s
             if seen:
                 break
+            print(f"  '{word}': {len(found)} series" + "".join(f"\n    {s.get('name')} | {s.get('startDate')} to {s.get('endDate')} | {s.get('test')} first-class or Test" for s in found[:12]))
+        if not seen:        # is any Sri Lankan club playing in what they list today?
+            now = get("currentMatches")
+            print(f"  current matches: {len(now)}" + "".join(f"\n    {m.get('name')} | {m.get('matchType')} | {m.get('date')}" for m in now[:25]))
         print(f"cricketdata.org: {len(seen)} matching series" + "".join(f"\n  {s['name']} ({s.get('startDate')} to {s.get('endDate')}, {s.get('matches')} matches)" for s in seen.values()))
         todo = []
         for sid in seen:
