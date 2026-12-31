@@ -34,7 +34,7 @@ def articles(ids):
     text = get("https://cricsheet.org/register/people.csv")
     rows = csv.DictReader(io.StringIO(text))
     if "identifier" not in (rows.fieldnames or []):
-        raise ValueError(f"Cricsheet's register looks different: {text[:120]!r}")
+        raise ValueError(f"Cricsheet's register looks different: {re.sub(r'(?s)<(script|style).*?</.1>|<[^>]+>', ' ', text).split()[:40]}")
     info = {r["key_cricinfo"]: r["identifier"] for r in rows if r["identifier"] in ids and r.get("key_cricinfo")}
     out, keys = {}, sorted(info)
     for i in range(0, len(keys), 300):
