@@ -2,7 +2,7 @@
 "meta": {
 "sample": false,
 "sig": "cd5e56e933c7",
-"built": "2026-12-31T03:22:24+00:00",
+"built": "2026-12-31T03:27:59+00:00",
 "teams": [
 "Galle Gladiators",
 "Dambulla Giants",
@@ -601,6 +601,122 @@
 "short": "TUCA",
 "main": "#8A1538",
 "trim": "#FFFFFF"
+}
+],
+"league": [
+{
+"name": "Jaffna Kings",
+"slug": "",
+"short": "JK",
+"main": "#5E8C31"
+},
+{
+"name": "Galle Gallants",
+"slug": "",
+"short": "GG",
+"main": "#1C2E5A"
+},
+{
+"name": "Colombo Kaps",
+"slug": "",
+"short": "CK",
+"main": "#9A8200"
+},
+{
+"name": "Kandy Royals",
+"slug": "",
+"short": "KR",
+"main": "#4B6E8E"
+},
+{
+"name": "Dambulla Sixers",
+"slug": "",
+"short": "DS",
+"main": "#7A3E1D"
+},
+{
+"name": "Galle Marvels",
+"slug": "",
+"short": "GM",
+"main": "#2369B8"
+},
+{
+"name": "Kandy Falcons",
+"slug": "",
+"short": "KF",
+"main": "#6B5B00"
+},
+{
+"name": "Colombo Strikers",
+"slug": "",
+"short": "CS",
+"main": "#B0327A"
+},
+{
+"name": "Dambulla Aura",
+"slug": "",
+"short": "DA",
+"main": "#3C4A52"
+},
+{
+"name": "B-Love Kandy",
+"slug": "",
+"short": "BLK",
+"main": "#C8371F"
+},
+{
+"name": "Galle Titans",
+"slug": "",
+"short": "GT",
+"main": "#2E6B34"
+},
+{
+"name": "Colombo Stars",
+"slug": "",
+"short": "COLO",
+"main": "#B85C00"
+},
+{
+"name": "Galle Gladiators",
+"slug": "",
+"short": "GAL",
+"main": "#5B2A86"
+},
+{
+"name": "Dambulla Giants",
+"slug": "",
+"short": "DG",
+"main": "#007A78"
+},
+{
+"name": "Kandy Warriors",
+"slug": "",
+"short": "KW",
+"main": "#8A1538"
+},
+{
+"name": "Jaffna Stallions",
+"slug": "",
+"short": "JS",
+"main": "#0F4C81"
+},
+{
+"name": "Dambulla Viiking",
+"slug": "",
+"short": "DV",
+"main": "#5E8C31"
+},
+{
+"name": "Colombo Kings",
+"slug": "",
+"short": "COLOM",
+"main": "#1C2E5A"
+},
+{
+"name": "Kandy Tuskers",
+"slug": "",
+"short": "KT",
+"main": "#9A8200"
 }
 ],
 "movers": [
