@@ -22,7 +22,7 @@ def get(url, data=None, head=None):
     for wait in (3, 15, None):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, data, AGENT | (head or {})), timeout=60) as r:
-                return r.read().decode()
+                return r.read().decode("utf-8-sig")
         except OSError:
             if wait is None:
                 raise
@@ -31,7 +31,10 @@ def get(url, data=None, head=None):
 
 def articles(ids):
     """Cricsheet id -> Wikipedia article title."""
-    rows = csv.DictReader(io.StringIO(get("https://cricsheet.org/register/people.csv")))
+    text = get("https://cricsheet.org/register/people.csv")
+    rows = csv.DictReader(io.StringIO(text))
+    if "identifier" not in (rows.fieldnames or []):
+        raise ValueError(f"Cricsheet's register looks different: {text[:120]!r}")
     info = {r["key_cricinfo"]: r["identifier"] for r in rows if r["identifier"] in ids and r.get("key_cricinfo")}
     out, keys = {}, sorted(info)
     for i in range(0, len(keys), 300):

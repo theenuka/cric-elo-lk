@@ -14,16 +14,3 @@ jobs:
         with: { python-version: "3.12" }
       - run: python -c "import json;from cricelo import careers;careers.probe(json.load(open('data/site/players.json')))"
         env: { PYTHONUNBUFFERED: "1" }
-      - if: always()
-        env:
-          CRICKETDATA_KEY: ${{ secrets.CRICKETDATA_KEY }}
-        run: |
-          python - <<'P'
-          import os
-          from cricelo.cricketdata import ask
-          k = os.environ["CRICKETDATA_KEY"]
-          for n in ("Kusal Mendis", "Avishka Fernando"):
-              for p in ask(k, "players", search=n)[:2]:
-                  d = ask(k, "players_info", id=p["id"])
-                  print(n, p.get("country"), sorted({(s["fn"], s["matchtype"]) for s in d.get("stats", [])}))
-          P
